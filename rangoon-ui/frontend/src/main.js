@@ -34,6 +34,66 @@ import {
 } from '../wailsjs/go/main/UIApp';
 import { EventsOn } from '../wailsjs/runtime/runtime';
 
+const DEFAULT_API_URL = 'https://127.0.0.1:9443';
+const API_URL_STORAGE_KEY = 'rangoon.apiURL';
+const THEME_STORAGE_KEY = 'rangoon.uiTheme';
+
+function loadSavedAPIURL() {
+  try {
+    return localStorage.getItem(API_URL_STORAGE_KEY) || DEFAULT_API_URL;
+  } catch {
+    return DEFAULT_API_URL;
+  }
+}
+
+function saveAPIURL(value) {
+  const url = String(value || '').trim();
+  if (!url) return;
+  try {
+    localStorage.setItem(API_URL_STORAGE_KEY, url);
+  } catch {
+    // Ignore storage failures; connection should still work.
+  }
+}
+
+function loadUITheme() {
+  try {
+    const value = localStorage.getItem(THEME_STORAGE_KEY);
+    if (value === 'dark' || value === 'light') return value;
+    return 'light';
+  } catch {
+    return 'light';
+  }
+}
+
+function saveUITheme(value) {
+  const theme = value === 'light' ? 'light' : 'dark';
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // Ignore storage failures; theme still applies for this run.
+  }
+}
+
+function applyUITheme(value) {
+  const theme = value === 'light' ? 'light' : 'dark';
+  document.body.classList.toggle('theme-light', theme === 'light');
+  document.body.dataset.theme = theme;
+}
+
+const ICONS = {
+  home: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10.5V20h5v-5h3v5h5v-9.5"/></svg>',
+  server: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="5" rx="1.5"/><rect x="4" y="15" width="16" height="5" rx="1.5"/><path d="M7 9v6M17 9v6M8 6.5h.01M8 17.5h.01"/></svg>',
+  view: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.8"/></svg>',
+  payloads: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="M12 12 4.5 7.8M12 12l7.5-4.2M12 12v8.5"/></svg>',
+  listeners: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13v-2a7 7 0 0 1 14 0v2"/><path d="M5 13h3v6H5a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2ZM19 13h-3v6h3a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2Z"/></svg>',
+  modules: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>',
+  sessions: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M9 20h6M12 16v4"/></svg>',
+  help: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.6 2.6 0 0 1 4.8 1.4c0 1.8-2.5 2.2-2.5 4"/><path d="M12 18h.01"/></svg>',
+  log: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6z"/><path d="M15 3v4h4M8.5 11h7M8.5 15h7"/></svg>',
+  settings: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2a2 2 0 1 1-4 0V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1A2 2 0 1 1 4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H2.8a2 2 0 1 1 0-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1A2 2 0 1 1 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 .9-1.6v-.2a2 2 0 1 1 4 0V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1A2 2 0 1 1 19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.6.9h.2a2 2 0 1 1 0 4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>'
+};
+
 const state = {
   connected: false,
   selectedSession: '',
@@ -65,8 +125,11 @@ const state = {
   commandHistoryIndex: -1,
   commandDraft: '',
   sessionOrder: new Map(),
-  nextSessionOrder: 1
+  nextSessionOrder: 1,
+  uiTheme: loadUITheme()
 };
+
+applyUITheme(state.uiTheme);
 
 document.querySelector('#app').innerHTML = `
   <div id="login-modal" class="modal-backdrop">
@@ -80,7 +143,7 @@ document.querySelector('#app').innerHTML = `
         </div>
       </div>
       <p class="dialog-subtitle">Authenticate to the operator API with URL, CA certificate, and password.</p>
-      <label>API URL <input id="api-url" value="https://127.0.0.1:9443"></label>
+      <label>API URL <input id="api-url" value="${loadSavedAPIURL()}"></label>
       <label>CA cert <input id="ca-file" value="../server-state/server.crt"></label>
       <label>Password <input id="password" type="password" placeholder="operator password" autofocus></label>
       <label>Client name <input id="client-name" value="rangoon-ui"></label>
@@ -191,6 +254,31 @@ document.querySelector('#app').innerHTML = `
     </form>
   </div>
 
+  <div id="settings-modal" class="modal-backdrop hidden">
+    <form id="settings-form" class="dialog action-dialog small-dialog">
+      <div class="dialog-header">
+        <h1>Themes</h1>
+        <div class="window-controls">
+          <button type="button" data-modal-minimize="settings-modal" aria-label="Minimize">−</button>
+          <button type="button" data-modal-maximize="settings-modal" aria-label="Maximize">□</button>
+          <button type="button" data-modal-close="settings-modal" aria-label="Close">×</button>
+        </div>
+      </div>
+      <p class="dialog-subtitle">Choose the local Rangoon UI color theme.</p>
+      <label>Theme
+        <select id="theme-select">
+          <option value="dark">Dark Gold</option>
+          <option value="light">Classic Light</option>
+        </select>
+      </label>
+      <div id="settings-status" class="dialog-status"></div>
+      <div class="dialog-actions">
+        <button type="button" data-modal-close="settings-modal">Cancel</button>
+        <button type="submit">Save</button>
+      </div>
+    </form>
+  </div>
+
   <div id="help-modal" class="modal-backdrop hidden">
     <section class="dialog action-dialog">
       <div class="dialog-header">
@@ -278,11 +366,20 @@ document.querySelector('#app').innerHTML = `
   </div>
 
   <div class="shell">
+    <header class="brand-header">
+      <div class="brand-lockup">
+        <img src="/brand/rangoon-wordmark-ui.png" alt="Rangoon - Command & Control Framework">
+      </div>
+      <img class="brand-skyline" src="/brand/rangoon-skyline-ui.png" alt="">
+    </header>
+
     <header class="menubar">
-      <div class="brand">Rangoon</div>
       <nav>
+        <div class="menu-item menu-home">
+          <button type="button" data-action="focus-sessions"><span class="nav-icon">${ICONS.home}</span><span>Rangoon</span></button>
+        </div>
         <div class="menu-item">
-          <button type="button">Server</button>
+          <button type="button"><span class="nav-icon">${ICONS.server}</span><span>Server</span></button>
           <div class="menu-dropdown">
             <button data-action="open-login">Connect</button>
             <button data-action="disconnect">Disconnect</button>
@@ -290,70 +387,59 @@ document.querySelector('#app').innerHTML = `
           </div>
         </div>
         <div class="menu-item">
-          <button type="button">View</button>
+          <button type="button"><span class="nav-icon">${ICONS.view}</span><span>View</span></button>
           <div class="menu-dropdown">
             <button data-action="open-downloads">Downloads</button>
             <button data-action="open-proxies">Proxy Pivots</button>
             <button data-action="open-jobs">Jobs</button>
             <button data-action="open-listeners">Listeners</button>
             <button data-action="open-wasm-modules">Scripts</button>
+            <button data-action="open-settings">Themes</button>
           </div>
         </div>
         <div class="menu-item">
-          <button type="button">Payloads</button>
+          <button type="button"><span class="nav-icon">${ICONS.payloads}</span><span>Payloads</span></button>
           <div class="menu-dropdown">
             <button data-action="open-payloads">Generate Payload</button>
           </div>
         </div>
         <div class="menu-item">
-          <button type="button">Listeners</button>
+          <button type="button"><span class="nav-icon">${ICONS.listeners}</span><span>Listeners</span></button>
           <div class="menu-dropdown">
             <button data-action="open-listeners">Manage Listeners</button>
             <button data-action="listener-new">Add Listener</button>
           </div>
         </div>
         <div class="menu-item">
-          <button type="button">Modules</button>
+          <button type="button"><span class="nav-icon">${ICONS.modules}</span><span>Modules</span></button>
           <div class="menu-dropdown">
             <button data-action="open-wasm-modules">Script Manager</button>
             <button data-action="wasm-load">Load Script</button>
           </div>
         </div>
         <div class="menu-item">
-          <button type="button">Sessions</button>
+          <button type="button"><span class="nav-icon">${ICONS.sessions}</span><span>Sessions</span></button>
           <div class="menu-dropdown">
             <button data-action="focus-sessions">Show Sessions</button>
             <button data-action="open-session-meta">Note / Tags</button>
             <button data-action="exit-selected">Exit Selected</button>
             <button data-action="remove-selected">Remove Selected</button>
-            <button data-action="show-removed">Show Removed Rows</button>
           </div>
         </div>
         <div class="menu-item">
-          <button type="button">Help</button>
+          <button type="button"><span class="nav-icon">${ICONS.help}</span><span>Help</span></button>
           <div class="menu-dropdown">
             <button data-action="help">Rangoon Help</button>
           </div>
         </div>
       </nav>
-    </header>
-
-    <section class="toolbar">
-      <button class="tool-button" data-action="open-login" title="Connect"><span>●</span> Connect</button>
-      <button class="tool-button" data-action="disconnect" title="Disconnect"><span>○</span> Disconnect</button>
-      <button class="tool-button" data-action="refresh" title="Refresh"><span>↻</span> Refresh</button>
-      <span class="separator"></span>
-      <button class="tool-button" data-action="open-listeners" title="Manage Listeners"><span>≡</span> Manage</button>
-      <button class="tool-button" data-action="open-payloads" title="Generate Payload"><span>⬡</span> Payload</button>
-      <button class="tool-button" data-action="open-wasm-modules" title="Script Manager"><span>▣</span> Scripts</button>
-      <button class="tool-button" data-action="open-session-meta" title="Note / Tags"><span>✎</span> Note</button>
       <span id="connection-status" class="status">Disconnected</span>
-    </section>
+    </header>
 
     <main class="workspace">
       <section class="sessions-panel">
         <div class="panel-title">
-          <span>Sessions</span>
+          <span><span class="panel-icon">${ICONS.sessions}</span> Sessions</span>
           <span id="session-count">0</span>
         </div>
         <div class="table-wrap">
@@ -361,17 +447,17 @@ document.querySelector('#app').innerHTML = `
             <thead>
               <tr>
                 <th class="state-col"></th>
-                <th>external</th>
-                <th>internal</th>
-                <th>listener</th>
-                <th>user</th>
-                <th>computer</th>
-                <th>note</th>
-                <th>process</th>
-                <th>pid</th>
-                <th>arch</th>
-                <th>last</th>
-                <th>sleep</th>
+                <th>External</th>
+                <th>Internal</th>
+                <th>Listener</th>
+                <th>User</th>
+                <th>Computer</th>
+                <th>Note</th>
+                <th>Process</th>
+                <th>PID</th>
+                <th>Arch</th>
+                <th>Last</th>
+                <th>Sleep</th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -384,7 +470,7 @@ document.querySelector('#app').innerHTML = `
 
     <section class="bottom">
       <div class="tabs" id="bottom-tabs">
-        <button class="active" data-tab="event-log">Event Log</button>
+        <button class="active" data-tab="event-log"><span class="tab-icon">${ICONS.log}</span><span>Event Log</span></button>
       </div>
       <div class="bottom-content">
         <pre id="event-log" class="terminal"></pre>
@@ -515,6 +601,11 @@ document.querySelector('#app').innerHTML = `
         <input id="command-input" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send">
       </form>
     </section>
+
+    <footer class="app-footer">
+      <span>Rangoon - Command &amp; Control Framework</span>
+      <span>© 2026 Rangoon</span>
+    </footer>
   </div>
 `;
 
@@ -657,11 +748,11 @@ function enableWorkspaceSplitter() {
   const applyBottomHeight = (height) => {
     const shellRect = shell.getBoundingClientRect();
     const minBottom = 180;
-    const fixedTop = 28 + 36 + 5;
+    const fixedTop = 64 + 40 + 5 + 24;
     const minWorkspace = 140;
     const maxBottom = Math.max(minBottom, Math.round(shellRect.height - fixedTop - minWorkspace));
     const bottomHeight = Math.min(Math.max(minBottom, Math.round(height)), maxBottom);
-    shell.style.gridTemplateRows = `28px 36px minmax(0, 1fr) 5px ${bottomHeight}px`;
+    shell.style.gridTemplateRows = `64px 40px minmax(0, 1fr) 5px ${bottomHeight}px 24px`;
     return bottomHeight;
   };
   const savedHeight = Number(localStorage.getItem('rangoon.bottomHeight') || '');
@@ -887,6 +978,7 @@ async function refresh() {
     state.connected = false;
     state.consoles.clear();
     state.restoredConsoles.clear();
+    $('connection-status').classList.remove('connected');
     $('connection-status').textContent = `Error: ${err}`;
   }
 }
@@ -903,9 +995,11 @@ function renderSnapshot() {
   const health = valueOf(snap, 'health', 'Health') || {};
   const connected = Boolean(valueOf(snap, 'connected', 'Connected'));
   const apiURL = valueOf(snap, 'api_url', 'APIURL');
+  if (apiURL) saveAPIURL(apiURL);
 
+  $('connection-status').classList.toggle('connected', connected);
   $('connection-status').textContent = connected
-    ? `Connected: ${apiURL || 'operator API'} | sessions ${sessions.length} | clients ${clients.length}`
+    ? `Connected: ${apiURL || 'operator API'} | Sessions: ${sessions.length} | Clients: ${clients.length}`
     : 'Disconnected';
   setLoginVisible(!connected && !state.loginDismissed);
   $('session-count').textContent = String(sessions.length);
@@ -920,6 +1014,8 @@ function renderSnapshot() {
     tr.dataset.sessionId = id;
     tr.classList.toggle('selected', id === state.selectedSession);
     const exiting = isSessionExitPending(id);
+    const live = Boolean(valueOf(session, 'live', 'Live')) && !exiting;
+    tr.classList.toggle('session-live-row', live);
     tr.classList.toggle('session-exiting-row', exiting);
     const color = state.sessionColors[id];
     if (color) tr.classList.add(`row-${color}`);
@@ -2045,8 +2141,9 @@ async function loadSessionTranscript(sessionID, force = false) {
 async function connect() {
   try {
     $('login-status').textContent = 'Connecting...';
+    const apiURL = $('api-url').value.trim();
     const snap = await Connect({
-      url: $('api-url').value,
+      url: apiURL,
       ca_file: $('ca-file').value,
       password: $('password').value,
       token_file: $('token-file').value,
@@ -2054,6 +2151,7 @@ async function connect() {
     });
     state.snapshot = snap || {};
     state.connected = true;
+    saveAPIURL(apiURL);
     state.operatorName = $('client-name').value.trim();
     state.consoles.clear();
     state.restoredConsoles.clear();
@@ -2796,7 +2894,6 @@ const builtinCommandCompletions = Object.freeze([
   'rspawnto',
   'routes',
   'screenshot',
-  'selfdelete',
   'service_status',
   'shell',
   'sleep',
@@ -3103,6 +3200,21 @@ function clearActiveTerminalTab() {
   }
 }
 
+function openSettingsModal() {
+  $('theme-select').value = state.uiTheme;
+  $('settings-status').textContent = '';
+  setModalVisible('settings-modal', true);
+}
+
+function saveSettings() {
+  const theme = $('theme-select').value === 'light' ? 'light' : 'dark';
+  state.uiTheme = theme;
+  saveUITheme(theme);
+  applyUITheme(theme);
+  setModalVisible('settings-modal', false);
+  appendEvent(`theme changed: ${theme === 'light' ? 'classic light' : 'dark gold'}`);
+}
+
 document.querySelectorAll('[data-action]').forEach((button) => {
   button.addEventListener('click', async () => {
     switch (button.dataset.action) {
@@ -3148,6 +3260,9 @@ document.querySelectorAll('[data-action]').forEach((button) => {
       case 'open-payloads':
         openPayloadDialog();
         break;
+      case 'open-settings':
+        openSettingsModal();
+        break;
       case 'focus-sessions':
         document.querySelector('#sessions-table')?.focus();
         break;
@@ -3159,9 +3274,6 @@ document.querySelectorAll('[data-action]').forEach((button) => {
         break;
       case 'remove-selected':
         await removeSession(state.selectedSession);
-        break;
-      case 'show-removed':
-        showRemovedSessions();
         break;
       case 'help':
         setModalVisible('help-modal', true);
@@ -3547,7 +3659,7 @@ document.addEventListener('keydown', (event) => {
   closeSessionContextMenu();
   closeTerminalContextMenu();
   closeCommandInputContextMenu();
-  for (const id of ['listener-modal', 'payload-modal', 'session-modal', 'help-modal', 'script-help-modal']) {
+  for (const id of ['listener-modal', 'payload-modal', 'session-modal', 'settings-modal', 'help-modal', 'script-help-modal']) {
     setModalVisible(id, false);
   }
 });
@@ -3579,6 +3691,11 @@ $('payload-form').addEventListener('submit', async (event) => {
 $('session-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   await saveSessionMeta();
+});
+
+$('settings-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  saveSettings();
 });
 
 $('command-form').addEventListener('submit', async (event) => {

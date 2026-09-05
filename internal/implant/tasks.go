@@ -163,15 +163,6 @@ func dispatch(t protocol.Task, a *agent) (string, error) {
 			}
 		}
 		return persistInstall(name, remove)
-	case "selfdelete":
-		exe, err := os.Executable()
-		if err != nil {
-			return "", err
-		}
-		if err := os.Remove(exe); err != nil {
-			return "", err
-		}
-		return "deleted " + exe, nil
 	case "screenshot":
 		return takeScreenshot()
 	case "defenses":

@@ -2,8 +2,15 @@ out/
 downloads/
 logs/
 server-state/
+.codex-trash/
 rangoon-ui/frontend/dist/
 rangoon-ui/build/
 *.o
 *.wasm
+*.bin
+*.b64
+*.dylib
+*.gobk
+*bk
+*.md5
 .DS_Store

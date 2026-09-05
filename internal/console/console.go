@@ -198,7 +198,7 @@ func printHelp(args []string) {
 		fmt.Println(execHelpText)
 	case "operator", "server", "client", "clients", "psk", "autorun", "history", "export", "note", "tags", "exit", "quit":
 		fmt.Println(operatorHelpText)
-	case "agent", "control", "sleep", "rspawnto", "rspawn", "rinject", "kill", "persist", "selfdelete":
+	case "agent", "control", "sleep", "rspawnto", "rspawn", "rinject", "kill", "persist":
 		fmt.Println(agentControlHelpText)
 	case "creds", "credentials":
 		fmt.Println(credentialsHelpText)
@@ -692,10 +692,7 @@ rspawnto [show]
 
   persist [name] [remove]
       Install or remove user-level persistence on an authorized lab target.
-      Use only in disposable test environments where this behavior is expected.
-
-  selfdelete
-      Task the selected lab agent to delete its own binary from disk.`
+      Use only in disposable test environments where this behavior is expected.`
 
 const credentialsHelpText = `Credential inventory command
 
@@ -996,7 +993,7 @@ func handleLine(srv OperatorService, current *string, line, addr string, mu *syn
 // console-side work for upload/download.
 func buildTask(srv OperatorService, sess *operatorapi.Session, cmd string, args []string, pendingOps map[string]string) (string, []string, bool) {
 	switch cmd {
-	case "info", "sysinfo", "ps", "processes", "env", "pwd", "netstat", "interfaces", "routes", "disk_usage", "creds", "selfdelete", "defenses",
+	case "info", "sysinfo", "ps", "processes", "env", "pwd", "netstat", "interfaces", "routes", "disk_usage", "creds", "defenses",
 		"tcc", "keychain", "clipboard", "privesc", "ps_net", "persist_list":
 		return cmd, nil, true
 	case "rspawnto":

@@ -75,11 +75,3 @@ Current output:
 
 `ranup-injection-check` does not call `task_for_pid`, does not write memory,
 does not create threads, and does not inject.
-
-## Planned next steps
-
-This is intentionally not implemented yet:
-
-1. Optional experimental `inject_*` modules.
-
-Any future injection module should stay experimental and outside default help.

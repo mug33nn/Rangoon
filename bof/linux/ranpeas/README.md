@@ -85,9 +85,3 @@ In Rangoon UI:
 | `ranpeas-creds-inventory` | credential-related path presence only |
 | `ranpeas-environment` | process context and environment variable names only |
 | `ranpeas-hardware` | CPU, memory, DMI, USB, PCI inventory |
-
-## BOF design
-
-These objects avoid libc imports. They use Linux syscalls directly and read bounded data from `/proc`, `/etc`, and `/sys`.
-
-That keeps the objects small and makes them more reliable inside Rangoon's Linux ELF BOF loader.
