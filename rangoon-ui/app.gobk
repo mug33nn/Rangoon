@@ -1,0 +1,1012 @@
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"rangoon/internal/generator"
+	"rangoon/internal/operatorapi"
+	"rangoon/internal/operatorclient"
+)
+
+const maxUIWASMBytes = 8 << 20
+
+type UIApp struct {
+	ctx          context.Context
+	mu           sync.Mutex
+	buildMu      sync.Mutex
+	client       *operatorclient.Client
+	apiURL       string
+	clientName   string
+	listenerAddr string
+	stateDir     string
+	repoRoot     string
+}
+
+type ConnectRequest struct {
+	URL          string `json:"url"`
+	StateDir     string `json:"state_dir"`
+	TokenFile    string `json:"token_file"`
+	Token        string `json:"token"`
+	Password     string `json:"password"`
+	PasswordFile string `json:"password_file"`
+	CAFile       string `json:"ca_file"`
+	ClientName   string `json:"client_name"`
+	ListenerAddr string `json:"listener_addr"`
+}
+
+type Snapshot struct {
+	Connected bool                         `json:"connected"`
+	APIURL    string                       `json:"api_url"`
+	Health    operatorapi.Health           `json:"health"`
+	Sessions  []operatorapi.Session        `json:"sessions"`
+	Listeners []operatorapi.Listener       `json:"listeners"`
+	Clients   []operatorapi.OperatorClient `json:"clients"`
+	Audit     []operatorapi.AuditEvent     `json:"audit"`
+	At        time.Time                    `json:"at"`
+}
+
+type QueueResponse struct {
+	TaskID string `json:"task_id,omitempty"`
+	Local  bool   `json:"local,omitempty"`
+	Output string `json:"output,omitempty"`
+}
+
+type WASMManifest struct {
+	Path        string                `json:"path"`
+	Name        string                `json:"name"`
+	Version     string                `json:"version,omitempty"`
+	Description string                `json:"description,omitempty"`
+	Commands    []WASMManifestCommand `json:"commands"`
+}
+
+type WASMManifestCommand struct {
+	Name        string   `json:"name"`
+	Usage       string   `json:"usage,omitempty"`
+	Description string   `json:"description,omitempty"`
+	WASM        string   `json:"wasm"`
+	Args        []string `json:"args,omitempty"`
+}
+
+type GenerateRequest struct {
+	ListenerName string `json:"listener_name"`
+	Type         string `json:"type"`
+	GOOS         string `json:"goos"`
+	GOARCH       string `json:"goarch"`
+	Sleep        string `json:"sleep"`
+	Jitter       string `json:"jitter"`
+	URL          string `json:"url"`
+	OutDir       string `json:"out_dir"`
+}
+
+type GenerateResponse struct {
+	Path     string   `json:"path"`
+	GOOS     string   `json:"goos"`
+	GOARCH   string   `json:"goarch"`
+	Sleep    string   `json:"sleep"`
+	Jitter   string   `json:"jitter"`
+	URL      string   `json:"url"`
+	Warnings []string `json:"warnings,omitempty"`
+}
+
+func NewUIApp() *UIApp {
+	return &UIApp{repoRoot: findRepoRoot()}
+}
+
+func (a *UIApp) startup(ctx context.Context) {
+	a.ctx = ctx
+}
+
+func (a *UIApp) Connect(req ConnectRequest) (Snapshot, error) {
+	apiURL := strings.TrimSpace(req.URL)
+	if apiURL == "" {
+		apiURL = "https://127.0.0.1:9443"
+	}
+	stateDir := strings.TrimSpace(req.StateDir)
+	if stateDir == "" {
+		stateDir = "server-state"
+	}
+	caFile := strings.TrimSpace(req.CAFile)
+	if caFile == "" {
+		caFile = filepath.Join(stateDir, "server.crt")
+	}
+
+	token, err := readSecret(req.Token, req.TokenFile, filepath.Join(stateDir, "operator-token"))
+	if err != nil {
+		return Snapshot{}, err
+	}
+	password, err := readSecret(req.Password, req.PasswordFile, "")
+	if err != nil {
+		return Snapshot{}, err
+	}
+	if password != "" {
+		token = ""
+	}
+
+	client, err := operatorclient.New(apiURL, token, caFile)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	client.SetUserAgent("rangoon-ui")
+	client.SetName(req.ClientName)
+	if token == "" {
+		if password == "" {
+			return Snapshot{}, fmt.Errorf("password or token is required")
+		}
+		if err := client.Login(password); err != nil {
+			return Snapshot{}, err
+		}
+	}
+
+	a.mu.Lock()
+	a.client = client
+	a.apiURL = apiURL
+	a.clientName = strings.TrimSpace(req.ClientName)
+	a.stateDir = stateDir
+	a.listenerAddr = strings.TrimSpace(req.ListenerAddr)
+	if a.listenerAddr == "" {
+		a.listenerAddr = client.ListenerAddr()
+	}
+	if a.listenerAddr == "" {
+		a.listenerAddr = "127.0.0.1:8443"
+	}
+	a.mu.Unlock()
+
+	client.AddResultHandler(func(ev operatorapi.ResultEvent) {
+		a.mu.Lock()
+		active := a.client == client
+		a.mu.Unlock()
+		if active && a.ctx != nil {
+			wailsruntime.EventsEmit(a.ctx, "rangoon:result", ev)
+		}
+	})
+
+	return a.Snapshot()
+}
+
+func (a *UIApp) Disconnect() Snapshot {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.client = nil
+	return Snapshot{Connected: false, At: time.Now()}
+}
+
+func (a *UIApp) Snapshot() (Snapshot, error) {
+	client, apiURL := a.currentClient()
+	if client == nil {
+		return Snapshot{Connected: false, At: time.Now()}, nil
+	}
+	return Snapshot{
+		Connected: true,
+		APIURL:    apiURL,
+		Health:    client.Health(),
+		Sessions:  mergedSessions(client.Sessions(), client.History()),
+		Listeners: client.Listeners(),
+		Clients:   client.OperatorClients(),
+		Audit:     client.AuditEvents(100),
+		At:        time.Now(),
+	}, nil
+}
+
+func mergedSessions(live, history []operatorapi.Session) []operatorapi.Session {
+	seen := make(map[string]operatorapi.Session, len(live)+len(history))
+	for _, sess := range history {
+		if sess.ID == "" {
+			continue
+		}
+		sess.Live = false
+		seen[sess.ID] = sess
+	}
+	for _, sess := range live {
+		if sess.ID == "" {
+			continue
+		}
+		seen[sess.ID] = sess
+	}
+	out := make([]operatorapi.Session, 0, len(seen))
+	for _, sess := range seen {
+		out = append(out, sess)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Live != out[j].Live {
+			return out[i].Live
+		}
+		return out[i].LastSeen.After(out[j].LastSeen)
+	})
+	return out
+}
+
+func (a *UIApp) TaskLog(sessionID string) ([]operatorapi.Task, error) {
+	client, _ := a.currentClient()
+	if client == nil {
+		return nil, fmt.Errorf("not connected")
+	}
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return nil, fmt.Errorf("session is required")
+	}
+	return client.TaskLog(sessionID), nil
+}
+
+func (a *UIApp) Results(sessionID string) ([]operatorapi.ResultEvent, error) {
+	client, _ := a.currentClient()
+	if client == nil {
+		return nil, fmt.Errorf("not connected")
+	}
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return nil, fmt.Errorf("session is required")
+	}
+	events, err := client.ResultsWithError(sessionID)
+	if err == nil {
+		return events, nil
+	}
+	if fallback := a.localResults(sessionID); len(fallback) > 0 {
+		return fallback, nil
+	}
+	return nil, err
+}
+
+func (a *UIApp) TerminalLog(sessionID string) ([]operatorapi.OperatorCommandEvent, error) {
+	client, _ := a.currentClient()
+	if client == nil {
+		return nil, fmt.Errorf("not connected")
+	}
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return nil, fmt.Errorf("session is required")
+	}
+	events, err := client.TerminalLogWithError(sessionID)
+	if err == nil {
+		return events, nil
+	}
+	if fallback := a.localTerminalLog(sessionID); len(fallback) > 0 {
+		return fallback, nil
+	}
+	return nil, err
+}
+
+func (a *UIApp) CancelTask(sessionID, taskID string) error {
+	client, _ := a.currentClient()
+	if client == nil {
+		return fmt.Errorf("not connected")
+	}
+	sessionID = strings.TrimSpace(sessionID)
+	taskID = strings.TrimSpace(taskID)
+	if sessionID == "" || taskID == "" {
+		return fmt.Errorf("session and task are required")
+	}
+	return client.CancelTask(sessionID, taskID)
+}
+
+func (a *UIApp) QueueCommand(sessionID, line string) (QueueResponse, error) {
+	client, _ := a.currentClient()
+	if client == nil {
+		return QueueResponse{}, fmt.Errorf("not connected")
+	}
+	sessionID = strings.TrimSpace(sessionID)
+	line = strings.TrimSpace(line)
+	if sessionID == "" {
+		return QueueResponse{}, fmt.Errorf("select a session first")
+	}
+	if line == "" {
+		return QueueResponse{}, fmt.Errorf("command is empty")
+	}
+	if out, ok := localCommandHelp(line); ok {
+		return QueueResponse{Local: true, Output: out}, nil
+	}
+	cmd, args := splitCommandLine(line)
+	if cmd == "" {
+		return QueueResponse{}, fmt.Errorf("command is empty")
+	}
+	if cmd == "kill" {
+		cmd = "die"
+		args = nil
+	}
+	if cmd == "wasm" {
+		if len(args) == 0 {
+			return QueueResponse{}, fmt.Errorf("usage: wasm <local-file.wasm> [args...]")
+		}
+		module, err := os.ReadFile(args[0])
+		if err != nil {
+			return QueueResponse{}, fmt.Errorf("wasm: local read failed: %w", err)
+		}
+		if len(module) > maxUIWASMBytes {
+			return QueueResponse{}, fmt.Errorf("wasm: local file too large: %d bytes > %d bytes", len(module), maxUIWASMBytes)
+		}
+		args = append([]string{base64.StdEncoding.EncodeToString(module)}, args[1:]...)
+	}
+	if cmd == "download" || cmd == "upload" || cmd == "screenshot" {
+		return QueueResponse{}, fmt.Errorf("%s needs UI file handling; use read/write or the CLI for now", cmd)
+	}
+	taskID, err := client.Enqueue(sessionID, cmd, args)
+	if err != nil {
+		return QueueResponse{}, err
+	}
+	return QueueResponse{TaskID: taskID}, nil
+}
+
+func (a *UIApp) LogTerminalCommand(sessionID, line, lineType string) error {
+	client, _ := a.currentClient()
+	if client == nil {
+		return fmt.Errorf("not connected")
+	}
+	if strings.TrimSpace(line) == "" {
+		return nil
+	}
+	a.mu.Lock()
+	operator := a.clientName
+	a.mu.Unlock()
+	ev := operatorapi.OperatorCommandEvent{
+		At:        time.Now(),
+		Operator:  operator,
+		SessionID: strings.TrimSpace(sessionID),
+		Line:      line,
+		LineType:  strings.TrimSpace(lineType),
+		Source:    "rangoon-ui",
+	}
+	if err := client.LogOperatorCommandWithError(ev); err != nil {
+		a.appendLocalTerminalLog(ev)
+		return nil
+	}
+	return nil
+}
+
+func (a *UIApp) QueueWASMModule(sessionID, modulePath string, args []string) (QueueResponse, error) {
+	client, _ := a.currentClient()
+	if client == nil {
+		return QueueResponse{}, fmt.Errorf("not connected")
+	}
+	sessionID = strings.TrimSpace(sessionID)
+	modulePath = strings.TrimSpace(modulePath)
+	if sessionID == "" {
+		return QueueResponse{}, fmt.Errorf("select a session first")
+	}
+	if modulePath == "" {
+		return QueueResponse{}, fmt.Errorf("wasm module path is required")
+	}
+	module, err := os.ReadFile(modulePath)
+	if err != nil {
+		return QueueResponse{}, fmt.Errorf("wasm: local read failed: %w", err)
+	}
+	if len(module) > maxUIWASMBytes {
+		return QueueResponse{}, fmt.Errorf("wasm: local file too large: %d bytes > %d bytes", len(module), maxUIWASMBytes)
+	}
+	taskArgs := append([]string{base64.StdEncoding.EncodeToString(module)}, args...)
+	taskID, err := client.Enqueue(sessionID, "wasm", taskArgs)
+	if err != nil {
+		return QueueResponse{}, err
+	}
+	return QueueResponse{TaskID: taskID}, nil
+}
+
+func (a *UIApp) SelectScriptFile() (string, error) {
+	if a.ctx == nil {
+		return "", fmt.Errorf("ui context not ready")
+	}
+	defaultDir := filepath.Join(a.repoRoot, "wasm_script")
+	if _, err := os.Stat(defaultDir); err != nil {
+		defaultDir = a.repoRoot
+	}
+	return wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title:            "Load Script Manifest or WASM Module",
+		DefaultDirectory: defaultDir,
+		Filters: []wailsruntime.FileFilter{
+			{DisplayName: "Rangoon scripts (*.json, *.wasm)", Pattern: "*.json;*.wasm"},
+			{DisplayName: "JSON manifests (*.json)", Pattern: "*.json"},
+			{DisplayName: "WASM modules (*.wasm)", Pattern: "*.wasm"},
+			{DisplayName: "All files (*.*)", Pattern: "*.*"},
+		},
+	})
+}
+
+func (a *UIApp) LoadWASMManifest(path string) (WASMManifest, error) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return WASMManifest{}, fmt.Errorf("manifest or wasm path is required")
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return WASMManifest{}, err
+	}
+	abs = filepath.Clean(abs)
+	ext := strings.ToLower(filepath.Ext(abs))
+	if ext == ".wasm" {
+		name := strings.TrimSuffix(filepath.Base(abs), filepath.Ext(abs))
+		return WASMManifest{
+			Path:        abs,
+			Name:        name,
+			Description: "Single sandboxed WASI module",
+			Commands: []WASMManifestCommand{{
+				Name:        sanitizeWASMCommandName(name),
+				Usage:       sanitizeWASMCommandName(name) + " [args...]",
+				Description: "Run " + filepath.Base(abs) + " in the WASM sandbox",
+				WASM:        abs,
+			}},
+		}, nil
+	}
+
+	raw, err := os.ReadFile(abs)
+	if err != nil {
+		return WASMManifest{}, err
+	}
+	var manifest WASMManifest
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		return WASMManifest{}, err
+	}
+	manifest.Path = abs
+	if strings.TrimSpace(manifest.Name) == "" {
+		manifest.Name = strings.TrimSuffix(filepath.Base(abs), filepath.Ext(abs))
+	}
+	baseDir := filepath.Dir(abs)
+	for i := range manifest.Commands {
+		cmd := &manifest.Commands[i]
+		cmd.Name = sanitizeWASMCommandName(cmd.Name)
+		if cmd.Name == "" {
+			return WASMManifest{}, fmt.Errorf("manifest command %d has no name", i+1)
+		}
+		cmd.WASM = strings.TrimSpace(cmd.WASM)
+		if cmd.WASM == "" {
+			return WASMManifest{}, fmt.Errorf("manifest command %q has no wasm path", cmd.Name)
+		}
+		if !filepath.IsAbs(cmd.WASM) {
+			cmd.WASM = filepath.Join(baseDir, cmd.WASM)
+		}
+		cmd.WASM = filepath.Clean(cmd.WASM)
+		if cmd.Usage == "" {
+			cmd.Usage = cmd.Name + " [args...]"
+		}
+	}
+	if len(manifest.Commands) == 0 {
+		return WASMManifest{}, fmt.Errorf("manifest has no commands")
+	}
+	return manifest, nil
+}
+
+func (a *UIApp) AddListener(name, transportType, bindAddr, publicURL string) error {
+	client, _ := a.currentClient()
+	if client == nil {
+		return fmt.Errorf("not connected")
+	}
+	return client.AddListenerWithType(strings.TrimSpace(transportType), strings.TrimSpace(name), strings.TrimSpace(bindAddr), strings.TrimSpace(publicURL))
+}
+
+func (a *UIApp) StopListener(name string) error {
+	client, _ := a.currentClient()
+	if client == nil {
+		return fmt.Errorf("not connected")
+	}
+	return client.StopListener(strings.TrimSpace(name))
+}
+
+func (a *UIApp) SetSessionNote(sessionID, note string) error {
+	client, _ := a.currentClient()
+	if client == nil {
+		return fmt.Errorf("not connected")
+	}
+	return client.SetSessionNote(strings.TrimSpace(sessionID), note)
+}
+
+func (a *UIApp) SetSessionTags(sessionID, rawTags string) error {
+	client, _ := a.currentClient()
+	if client == nil {
+		return fmt.Errorf("not connected")
+	}
+	var tags []string
+	for _, tag := range strings.Split(rawTags, ",") {
+		tag = strings.TrimSpace(tag)
+		if tag != "" {
+			tags = append(tags, tag)
+		}
+	}
+	return client.SetSessionTags(strings.TrimSpace(sessionID), tags)
+}
+
+func (a *UIApp) RemoveSession(sessionID string) error {
+	client, _ := a.currentClient()
+	if client == nil {
+		return fmt.Errorf("not connected")
+	}
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return fmt.Errorf("session is required")
+	}
+	return client.RemoveSession(sessionID)
+}
+
+func (a *UIApp) GeneratePayload(req GenerateRequest) (GenerateResponse, error) {
+	client, _ := a.currentClient()
+	if client == nil {
+		return GenerateResponse{}, fmt.Errorf("not connected")
+	}
+	opts := generator.Defaults(a.currentListenerAddr(), client.PSK())
+	opts.GOOS = strings.TrimSpace(req.GOOS)
+	opts.GOARCH = strings.TrimSpace(req.GOARCH)
+	opts.Sleep = strings.TrimSpace(req.Sleep)
+	opts.Jitter = strings.TrimSpace(req.Jitter)
+	opts.OutDir = strings.TrimSpace(req.OutDir)
+	if strings.TrimSpace(req.Type) != "" {
+		opts.TransportType = strings.TrimSpace(req.Type)
+	}
+	if strings.TrimSpace(req.URL) != "" {
+		opts.URL = strings.TrimSpace(req.URL)
+	}
+
+	if name := strings.TrimSpace(req.ListenerName); name != "" {
+		listener, ok := findListenerByName(client.Listeners(), name)
+		if !ok {
+			return GenerateResponse{}, fmt.Errorf("no such listener %q", name)
+		}
+		opts.ListenAddr = listener.BindAddr
+		opts.URL = listener.PublicURL
+		opts.TransportType = listener.Type
+		if listener.Type == "https-mtls-beacon" {
+			bundle, err := client.AgentMTLSBundle()
+			if err != nil {
+				return GenerateResponse{}, err
+			}
+			opts.ServerCertPEM = bundle.ServerCertPEM
+			opts.ClientCertPEM = bundle.ClientCertPEM
+			opts.ClientKeyPEM = bundle.ClientKeyPEM
+		}
+	}
+
+	res, err := a.buildPayload(opts)
+	if err != nil {
+		return GenerateResponse{}, err
+	}
+	return GenerateResponse{
+		Path:     res.Path,
+		GOOS:     res.GOOS,
+		GOARCH:   res.GOARCH,
+		Sleep:    res.Sleep,
+		Jitter:   res.Jitter,
+		URL:      res.URL,
+		Warnings: res.Warnings,
+	}, nil
+}
+
+func (a *UIApp) currentClient() (*operatorclient.Client, string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.client, a.apiURL
+}
+
+func (a *UIApp) currentListenerAddr() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.listenerAddr != "" {
+		return a.listenerAddr
+	}
+	return "127.0.0.1:8443"
+}
+
+func (a *UIApp) buildPayload(opts generator.Options) (generator.Result, error) {
+	a.buildMu.Lock()
+	defer a.buildMu.Unlock()
+
+	wd, err := os.Getwd()
+	if err != nil {
+		return generator.Result{}, err
+	}
+	if a.repoRoot == "" {
+		a.repoRoot = findRepoRoot()
+	}
+	if a.repoRoot == "" {
+		return generator.Result{}, fmt.Errorf("could not find Rangoon repo root")
+	}
+	if err := os.Chdir(a.repoRoot); err != nil {
+		return generator.Result{}, err
+	}
+	defer func() {
+		_ = os.Chdir(wd)
+	}()
+	return generator.Build(opts)
+}
+
+func (a *UIApp) localResults(sessionID string) []operatorapi.ResultEvent {
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return nil
+	}
+	for _, path := range a.localLogCandidates("results.jsonl") {
+		events := readResultLog(path, sessionID)
+		if len(events) > 0 {
+			return events
+		}
+	}
+	return nil
+}
+
+func (a *UIApp) localTerminalLog(sessionID string) []operatorapi.OperatorCommandEvent {
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return nil
+	}
+	for _, path := range a.localLogCandidates("operator_terminal.jsonl") {
+		events := readTerminalLog(path, sessionID)
+		if len(events) > 0 {
+			return events
+		}
+	}
+	return nil
+}
+
+func (a *UIApp) appendLocalTerminalLog(ev operatorapi.OperatorCommandEvent) {
+	if strings.TrimSpace(ev.SessionID) == "" || strings.TrimSpace(ev.Line) == "" {
+		return
+	}
+	if ev.At.IsZero() {
+		ev.At = time.Now()
+	}
+	for _, path := range a.localLogCandidates("operator_terminal.jsonl") {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			continue
+		}
+		if err := appendJSONLine(path, ev); err == nil {
+			return
+		}
+	}
+}
+
+func (a *UIApp) localLogCandidates(name string) []string {
+	a.mu.Lock()
+	stateDir := strings.TrimSpace(a.stateDir)
+	a.mu.Unlock()
+	if stateDir == "" {
+		stateDir = "server-state"
+	}
+	var candidates []string
+	if !filepath.IsAbs(stateDir) && a.repoRoot != "" {
+		candidates = append(candidates, filepath.Join(a.repoRoot, stateDir, "logs", name))
+	}
+	if a.repoRoot != "" {
+		candidates = append(candidates, filepath.Join(a.repoRoot, "server-state", "logs", name))
+	}
+	candidates = append(candidates, filepath.Join(stateDir, "logs", name))
+	seen := make(map[string]bool)
+	out := make([]string, 0, len(candidates))
+	for _, candidate := range candidates {
+		path, err := filepath.Abs(candidate)
+		if err != nil {
+			continue
+		}
+		path = filepath.Clean(path)
+		if seen[path] {
+			continue
+		}
+		seen[path] = true
+		out = append(out, path)
+	}
+	return out
+}
+
+func appendJSONLine(path string, v any) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return json.NewEncoder(f).Encode(v)
+}
+
+func readResultLog(path, sessionID string) []operatorapi.ResultEvent {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	dec := json.NewDecoder(f)
+	var events []operatorapi.ResultEvent
+	for {
+		var ev operatorapi.ResultEvent
+		if err := dec.Decode(&ev); err != nil {
+			break
+		}
+		if ev.SessionID == sessionID {
+			events = append(events, ev)
+		}
+	}
+	sort.SliceStable(events, func(i, j int) bool {
+		return events[i].At.Before(events[j].At)
+	})
+	return events
+}
+
+func readTerminalLog(path, sessionID string) []operatorapi.OperatorCommandEvent {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	dec := json.NewDecoder(f)
+	var events []operatorapi.OperatorCommandEvent
+	for {
+		var ev operatorapi.OperatorCommandEvent
+		if err := dec.Decode(&ev); err != nil {
+			break
+		}
+		if ev.SessionID == sessionID {
+			events = append(events, ev)
+		}
+	}
+	sort.SliceStable(events, func(i, j int) bool {
+		return events[i].At.Before(events[j].At)
+	})
+	return events
+}
+
+func readSecret(raw, filePath, fallbackPath string) (string, error) {
+	if strings.TrimSpace(raw) != "" {
+		return strings.TrimSpace(raw), nil
+	}
+	path := strings.TrimSpace(filePath)
+	if path == "" {
+		path = fallbackPath
+	}
+	if path == "" {
+		return "", nil
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		if fallbackPath != "" && filePath == "" && os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	return strings.TrimSpace(string(b)), nil
+}
+
+func splitCommandLine(line string) (string, []string) {
+	fields := strings.Fields(line)
+	if len(fields) == 0 {
+		return "", nil
+	}
+	cmd := fields[0]
+	rest := strings.TrimSpace(strings.TrimPrefix(line, cmd))
+	switch cmd {
+	case "shell", "jxa", "osa", "askpass", "spotlight", "persist_shellrc":
+		if rest == "" {
+			return cmd, nil
+		}
+		return cmd, []string{stripOuterQuotes(rest)}
+	default:
+		return cmd, fields[1:]
+	}
+}
+
+func stripOuterQuotes(s string) string {
+	if len(s) < 2 {
+		return s
+	}
+	first, last := s[0], s[len(s)-1]
+	if (first == '\'' && last == '\'') || (first == '"' && last == '"') {
+		return s[1 : len(s)-1]
+	}
+	return s
+}
+
+func sanitizeWASMCommandName(name string) string {
+	name = strings.TrimSpace(strings.ToLower(name))
+	var b strings.Builder
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z':
+			b.WriteRune(r)
+		case r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case r == '_' || r == '-' || r == '.':
+			b.WriteRune(r)
+		case r == ' ':
+			b.WriteRune('_')
+		}
+	}
+	return strings.Trim(b.String(), "-_.")
+}
+
+func localCommandHelp(line string) (string, bool) {
+	fields := strings.Fields(strings.ToLower(strings.TrimSpace(line)))
+	if len(fields) == 0 {
+		return "", false
+	}
+	if fields[0] == "modules" || fields[0] == "help" && len(fields) > 1 && fields[1] == "modules" {
+		return uiModulesHelp, true
+	}
+	if fields[0] == "help" && len(fields) > 1 {
+		switch fields[1] {
+		case "both", "common", "universal":
+			return uiBothHelp, true
+		case "macos", "darwin", "masos":
+			return uiMacOSHelp, true
+		case "linux":
+			return "Linux modules\n\n(none yet - planned for a later version)", true
+		case "wasm", "wasi":
+			return uiWASMHelp, true
+		}
+	}
+	if fields[0] == "help" {
+		return uiModulesHelp, true
+	}
+	return "", false
+}
+
+func findListenerByName(listeners []operatorapi.Listener, name string) (operatorapi.Listener, bool) {
+	for _, listener := range listeners {
+		if listener.Name == name {
+			return listener, true
+		}
+	}
+	return operatorapi.Listener{}, false
+}
+
+func findRepoRoot() string {
+	wd, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(wd, "go.mod")); err == nil {
+			if _, err := os.Stat(filepath.Join(wd, "cmd", "rangoon-server")); err == nil {
+				return wd
+			}
+		}
+		next := filepath.Dir(wd)
+		if next == wd {
+			return ""
+		}
+		wd = next
+	}
+}
+
+const uiHelp = uiModulesHelp
+
+const uiBothHelp = `Both: macOS + Linux session commands
+
+Command                         Description
+-------                         -----------
+info                            Host, user, OS, PID, CWD, network metadata
+sysinfo                         Alias for info
+ps                              Process inventory
+processes                       Alias for ps
+env                             Environment variables
+pwd                             Current working directory
+ls [path]                       Directory listing
+find <path> [glob]              Search file names by pattern
+netstat                         Network connection inventory
+interfaces                      Network interface inventory
+routes                          Route table inventory
+disk_usage                      Filesystem usage
+service_status <name>           Service status using system tools
+defenses                        Visible security tooling inventory
+read <path>                     Read remote file as base64
+write <remote> <b64data>        Write remote file
+rm <path>                       Remove remote file/directory
+exec <prog> [args...]           Execute a program directly
+shell <cmdline>                 Run through /bin/sh -c
+wasm <file.wasm> [args...]      Run a sandboxed WASI module
+portscan <host> <ports...>      TCP connect scan
+creds                           Credential inventory
+socks [port] / socks stop       SOCKS5 tunnel through current session
+rportfwd ... / stop             Reverse port forward
+sshexec ...                     Run command over SSH with a private key
+sleep <sec> [jitter 0-1]        Change beacon interval
+kill                            Task the agent to exit
+tasks                           Show full task history
+jobs                            Show queued/sent/running tasks
+jobkill <task-id>               Cancel a queued task before delivery
+
+UI note: download, upload, and screenshot file helpers are still CLI-only in this first UI slice.`
+
+const uiMacOSHelp = `macOS modules
+
+Command                         Description
+-------                         -----------
+jxa <script>                    JavaScript for Automation
+osa <script>                    AppleScript through osascript
+askpass [text]                  Native password prompt
+tcc                             TCC permission inventory
+spotlight <query>               Spotlight indexed-content search
+ps_net                          Socket-to-process mapping
+screenshot                      Screen capture
+browser_history [base-dir]      Browser history inventory
+wifi [passwords]                Network services and preferred SSIDs
+privesc                         Local escalation-relevant checklist
+keychain                        Keychain metadata inventory
+keychain_find <service>         Read one Keychain item by service name
+clipboard                       Current pasteboard contents
+clipboard_watch [secs]          Watch pasteboard changes
+hostsweep <base-prefix|cidr>    Lab subnet host discovery
+persist_shellrc <cmd>           Append command to shell profiles
+persist_list                    Persistence location inventory`
+
+const uiWASMHelp = `WASM module command
+
+Usage:
+wasm <local-file.wasm> [args...]
+
+The UI reads the local .wasm file from the operator machine, sends it as a task,
+and the agent runs it inside a sandboxed wazero WASI runtime.
+
+Sandbox:
+- no filesystem preopens
+- no network host imports
+- no inherited process environment
+- 8 MiB module size limit
+- 16 MiB WASM memory limit
+- 1 MiB captured stdout/stderr limit
+- 10 second timeout
+
+Example:
+GOOS=wasip1 GOARCH=wasm go build -o hello.wasm ./examples/wasm/hello
+wasm ./hello.wasm one two`
+
+const uiModulesHelp = `Rangoon command inventory
+
+Both: macOS + Linux session commands
+Command                         Description
+-------                         -----------
+info / sysinfo                  Host, user, OS, PID, CWD, network metadata
+ps / processes                  Process inventory
+env / pwd                       Environment variables / working directory
+ls [path]                       Directory listing
+find <path> [glob]              Search file names by pattern
+netstat                         Network connection inventory
+interfaces / routes             Interface and route inventory
+disk_usage                      Filesystem usage
+service_status <name>           Service status using system tools
+defenses                        Visible security tooling inventory
+read <path>                     Read remote file as base64
+write <remote> <b64data>        Write remote file
+rm <path>                       Remove remote file/directory
+exec <prog> [args...]           Execute a program directly
+shell <cmdline>                 Run through /bin/sh -c
+wasm <file.wasm> [args...]      Run a sandboxed WASI module
+portscan <host> <ports...>      TCP connect scan
+creds                           Credential inventory
+socks [port] / socks stop       SOCKS5 tunnel through current session
+rportfwd ... / stop             Reverse port forward
+sshexec ...                     Run command over SSH with a private key
+sleep <sec> [jitter 0-1]        Change beacon interval
+kill                            Task the agent to exit
+tasks                           Show full task history
+jobs                            Show queued/sent/running tasks
+jobkill <task-id>               Cancel a queued task before delivery
+
+macOS modules
+Command                         Description
+-------                         -----------
+jxa <script>                    JavaScript for Automation
+osa <script>                    AppleScript through osascript
+askpass [text]                  Native password prompt
+tcc                             TCC permission inventory
+spotlight <query>               Spotlight indexed-content search
+ps_net                          Socket-to-process mapping
+screenshot                      Screen capture
+browser_history [base-dir]      Browser history inventory
+wifi [passwords]                Network services and preferred SSIDs
+privesc                         Local escalation-relevant checklist
+keychain                        Keychain metadata inventory
+keychain_find <service>         Read one Keychain item by service name
+clipboard                       Current pasteboard contents
+clipboard_watch [secs]          Watch pasteboard changes
+hostsweep <base-prefix|cidr>    Lab subnet host discovery
+persist_shellrc <cmd>           Append command to shell profiles
+persist_list                    Persistence location inventory
+
+Linux modules
+(none yet - planned for a later version)
+
+Filters:
+help both                       Show only common macOS/Linux commands
+help macos                      Show only macOS modules
+help linux                      Show only Linux modules`

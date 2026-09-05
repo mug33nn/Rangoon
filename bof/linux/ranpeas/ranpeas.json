@@ -1,0 +1,91 @@
+{
+  "name": "ranpeas",
+  "version": "0.1.0",
+  "description": "Read-only Linux host enumeration BOF pack for Rangoon; no password regex scanning or brute force",
+  "commands": [
+    {
+      "name": "ranpeas-sysinfo",
+      "usage": "ranpeas-sysinfo",
+      "description": "Collect Linux kernel, hostname, architecture, OS release, uptime, CPU, and memory information",
+      "bof": "sysinfo.o"
+    },
+    {
+      "name": "ranpeas-identity",
+      "usage": "ranpeas-identity",
+      "description": "Collect current UID/GID context, users, groups, and identity status",
+      "bof": "identity.o"
+    },
+    {
+      "name": "ranpeas-privileges",
+      "usage": "ranpeas-privileges",
+      "description": "Collect UID/GID/capability context, sudo/admin inventory, and common privileged path presence",
+      "bof": "privileges.o"
+    },
+    {
+      "name": "ranpeas-processes",
+      "usage": "ranpeas-processes",
+      "description": "List processes from /proc with name, PID, PPID, UID, and GID",
+      "bof": "processes.o"
+    },
+    {
+      "name": "ranpeas-software",
+      "usage": "ranpeas-software",
+      "description": "Inventory OS release, package managers, developer tools, applications, and /opt",
+      "bof": "software.o"
+    },
+    {
+      "name": "ranpeas-persistence",
+      "usage": "ranpeas-persistence",
+      "description": "Inventory systemd, cron, init, startup, and shell startup locations",
+      "bof": "persistence.o"
+    },
+    {
+      "name": "ranpeas-network",
+      "usage": "ranpeas-network",
+      "description": "Collect interfaces, routes, sockets, DNS, hosts, and network config path inventory",
+      "bof": "network.o"
+    },
+    {
+      "name": "ranpeas-security",
+      "usage": "ranpeas-security",
+      "description": "Inventory SELinux, AppArmor, Yama, firewall/audit tooling, and common EDR/AV paths",
+      "bof": "security.o"
+    },
+    {
+      "name": "ranpeas-containers",
+      "usage": "ranpeas-containers",
+      "description": "Inventory Docker/container/Kubernetes context and related sockets/tools",
+      "bof": "containers.o"
+    },
+    {
+      "name": "ranpeas-files",
+      "usage": "ranpeas-files",
+      "description": "Collect filesystem context, common directories, mounts, and filesystem types",
+      "bof": "files.o"
+    },
+    {
+      "name": "ranpeas-storage",
+      "usage": "ranpeas-storage",
+      "description": "Collect partitions, mounts, block devices, and disk ID directories",
+      "bof": "storage.o"
+    },
+    {
+      "name": "ranpeas-creds-inventory",
+      "usage": "ranpeas-creds-inventory",
+      "description": "Inventory credential-related locations without reading or printing secret values",
+      "bof": "creds_inventory.o"
+    },
+    {
+      "name": "ranpeas-environment",
+      "usage": "ranpeas-environment",
+      "description": "Collect process context and environment variable names only; values are intentionally hidden",
+      "bof": "environment.o"
+    },
+    {
+      "name": "ranpeas-hardware",
+      "usage": "ranpeas-hardware",
+      "description": "Collect CPU, memory, DMI, USB, and PCI inventory",
+      "bof": "hardware.o"
+    }
+  ]
+}

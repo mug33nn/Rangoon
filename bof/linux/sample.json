@@ -1,0 +1,13 @@
+{
+  "name": "rangoon-bof-linux-sample",
+  "version": "0.1.0",
+  "description": "Simple Linux ELF BOF sample for Rangoon",
+  "commands": [
+    {
+      "name": "sample-linux-bof",
+      "usage": "sample-linux-bof [message]",
+      "description": "Run the Linux BOF sample and print optional args",
+      "bof": "sample.o"
+    }
+  ]
+}

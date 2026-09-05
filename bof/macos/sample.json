@@ -1,0 +1,13 @@
+{
+  "name": "rangoon-bof-macos-sample",
+  "version": "0.1.0",
+  "description": "Simple macOS Mach-O BOF sample for Rangoon",
+  "commands": [
+    {
+      "name": "sample-macos-bof",
+      "usage": "sample-macos-bof [message]",
+      "description": "Run the macOS BOF sample and print optional args",
+      "bof": "sample.o"
+    }
+  ]
+}

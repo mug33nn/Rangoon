@@ -1,0 +1,25 @@
+{
+  "name": "macho-test",
+  "version": "1.0.0",
+  "description": "Test Mach-O loader with various payload types",
+  "commands": [
+    {
+      "name": "macho-bof",
+      "usage": "macho-bof [args...]",
+      "description": "Execute Mach-O BOF object file in memory",
+      "bof": "hello_object.o"
+    },
+    {
+      "name": "macho-dylib",
+      "usage": "macho-dylib",
+      "description": "Load Mach-O dylib",
+      "dylib": "hello_dylib.dylib"
+    },
+    {
+      "name": "macho-exec",
+      "usage": "macho-exec [args...]",
+      "description": "Execute Mach-O binary",
+      "macho": "hello_exec"
+    }
+  ]
+}

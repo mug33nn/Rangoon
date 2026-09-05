@@ -1,0 +1,91 @@
+{
+  "name": "ranbelt",
+  "version": "0.1.0",
+  "description": "Read-only macOS host enumeration BOF pack for Rangoon",
+  "commands": [
+    {
+      "name": "ranbelt-sysinfo",
+      "usage": "ranbelt-sysinfo",
+      "description": "Collect macOS version, kernel, architecture, hardware, hostname, uptime, and current directory",
+      "bof": "sysinfo.o"
+    },
+    {
+      "name": "ranbelt-identity",
+      "usage": "ranbelt-identity",
+      "description": "Collect current user, groups, local users, and admin group membership",
+      "bof": "identity.o"
+    },
+    {
+      "name": "ranbelt-processes",
+      "usage": "ranbelt-processes",
+      "description": "List running processes with PID, PPID, UID, and command name",
+      "bof": "processes.o"
+    },
+    {
+      "name": "ranbelt-software",
+      "usage": "ranbelt-software",
+      "description": "Inventory applications, browsers, developer tools, and package receipt locations",
+      "bof": "software.o"
+    },
+    {
+      "name": "ranbelt-persistence",
+      "usage": "ranbelt-persistence",
+      "description": "List LaunchAgents, LaunchDaemons, login/startup locations, and shell startup files",
+      "bof": "persistence.o"
+    },
+    {
+      "name": "ranbelt-network",
+      "usage": "ranbelt-network",
+      "description": "List interfaces, addresses, DNS preview, and network configuration file locations",
+      "bof": "network.o"
+    },
+    {
+      "name": "ranbelt-security",
+      "usage": "ranbelt-security",
+      "description": "Inventory macOS security-control paths and common EDR/AV application paths",
+      "bof": "security.o"
+    },
+    {
+      "name": "ranbelt-creds-inventory",
+      "usage": "ranbelt-creds-inventory",
+      "description": "Inventory credential-related file locations without printing secret values",
+      "bof": "creds_inventory.o"
+    },
+    {
+      "name": "ranbelt-files",
+      "usage": "ranbelt-files",
+      "description": "Check common file locations, writable directories, and mounted volumes",
+      "bof": "files.o"
+    },
+    {
+      "name": "ranbelt-tcc-mdm",
+      "usage": "ranbelt-tcc-mdm",
+      "description": "Inventory MDM/profile/TCC database paths and privacy-controlled directories",
+      "bof": "tcc_mdm.o"
+    },
+    {
+      "name": "ranbelt-storage",
+      "usage": "ranbelt-storage",
+      "description": "List mounted filesystems and volume capacity metadata",
+      "bof": "storage.o"
+    },
+    {
+      "name": "ranbelt-containers",
+      "usage": "ranbelt-containers",
+      "description": "Inventory Docker, Podman, Colima, Lima, and common VM application paths",
+      "bof": "containers.o"
+    },
+    {
+      "name": "ranbelt-environment",
+      "usage": "ranbelt-environment",
+      "description": "Print selected non-secret environment and context values",
+      "bof": "environment.o"
+    },
+    {
+      "name": "ranbelt-hardware",
+      "usage": "ranbelt-hardware",
+      "description": "Collect hardware metadata and peripheral-related path inventory",
+      "bof": "hardware.o"
+    }
+  ]
+}

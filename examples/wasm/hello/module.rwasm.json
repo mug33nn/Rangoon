@@ -1,0 +1,14 @@
+{
+  "name": "hello-wasm",
+  "version": "0.1.0",
+  "description": "Benign hello/hostname WASM module for Rangoon labs",
+  "commands": [
+    {
+      "name": "hello",
+      "usage": "hello [args...]",
+      "description": "Print a hello message, agent hostname, OS/arch, and optional args",
+      "wasm": "hello.wasm"
+    }
+  ]
+}
+

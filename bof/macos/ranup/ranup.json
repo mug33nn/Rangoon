@@ -1,0 +1,19 @@
+{
+  "name": "ranup",
+  "version": "0.1.0",
+  "description": "macOS process inspection BOF pack for Rangoon",
+  "commands": [
+    {
+      "name": "ranup-process-inspect",
+      "usage": "ranup-process-inspect <pid>",
+      "description": "Inspect one macOS process: identity, executable path, parent path, executable architecture, code-signing metadata, mapped libraries/files, injection-likelihood indicators, flags, start time, and arguments when accessible",
+      "bof": "process_inspect.o"
+    },
+    {
+      "name": "ranup-injection-check",
+      "usage": "ranup-injection-check <pid>",
+      "description": "Inspection-only macOS injection feasibility check: process identity, executable architecture, live code-signing flags, and conservative blocking indicators. Does not inject.",
+      "bof": "injection_check.o"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+out/
+downloads/
+logs/
+server-state/
+rangoon-ui/frontend/dist/
+rangoon-ui/build/
+*.o
+*.wasm
+.DS_Store
