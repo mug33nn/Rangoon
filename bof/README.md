@@ -166,6 +166,98 @@ or:
 beacon> sample-linux-bof hello
 ```
 
+## Write A BOF JSON File
+
+The JSON file tells Rangoon which command name should load which `.o` file.
+
+Keep the JSON file in the same folder as the `.o` file:
+
+```text
+bof/macos/mytool/
+  mytool.json
+  whoami_plus.c
+  whoami_plus.o
+```
+
+Simple one-command example:
+
+```json
+{
+  "name": "mytool",
+  "version": "0.1.0",
+  "description": "My macOS BOF tools",
+  "commands": [
+    {
+      "name": "whoami-plus",
+      "usage": "whoami-plus [args]",
+      "description": "Run whoami_plus.o",
+      "bof": "whoami_plus.o"
+    }
+  ]
+}
+```
+
+Then load it in the UI:
+
+```text
+Modules -> Script Manager -> Load
+bof/macos/mytool/mytool.json
+```
+
+After loading, run it from a matching Beacon terminal:
+
+```text
+beacon> whoami-plus
+beacon> whoami-plus hello
+```
+
+Multi-command example:
+
+```json
+{
+  "name": "host-tools",
+  "version": "0.1.0",
+  "description": "Small host inventory BOFs",
+  "commands": [
+    {
+      "name": "host-sysinfo",
+      "usage": "host-sysinfo",
+      "description": "Collect basic host information",
+      "bof": "sysinfo.o"
+    },
+    {
+      "name": "host-processes",
+      "usage": "host-processes",
+      "description": "List running processes",
+      "bof": "processes.o"
+    }
+  ]
+}
+```
+
+JSON fields:
+
+| Field | Required | Meaning |
+|---|---:|---|
+| `name` | yes | Module/package name shown in the Scripts table. |
+| `version` | yes | Module version shown in the Scripts table. |
+| `description` | yes | Short module description. |
+| `commands` | yes | List of BOF commands to register. |
+| `commands[].name` | yes | Command typed in the Beacon terminal. |
+| `commands[].usage` | yes | Help text for command usage. |
+| `commands[].description` | yes | Help text for what the command does. |
+| `commands[].bof` | yes | Object file path, usually relative to the JSON file. |
+
+Important rules:
+
+- Use unique command names.
+- Keep command names simple, for example `ranbelt-sysinfo`.
+- The `.o` path can be relative to the JSON file.
+- Load macOS BOF JSON only for macOS sessions.
+- Load Linux BOF JSON only for Linux sessions.
+- Recompile the `.o` after changing the `.c` file.
+- Reload the JSON in the UI after changing command names, usage, or descriptions.
+
 ## SDK Helpers
 
 Use these first:
