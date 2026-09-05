@@ -1,6 +1,6 @@
 # Rangoon
 
-Rangoon is a macOS/Linux lab agent and operator framework for authorized local testing.
+Rangoon is a macOS/Linux Command & Control framework for authorized local testing.
 
 This repository contains:
 
