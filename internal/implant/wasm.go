@@ -247,7 +247,7 @@ func runWASMModuleWithCapabilities(moduleB64 string, args []string, caps WASMCap
 
 	out := &limitedBuffer{limit: maxWASMOutput}
 	moduleArgs := append([]string{"rg"}, args...)
-	meta := collectMeta()
+	meta := collectMeta(nil)
 
 	config := wazero.NewModuleConfig().
 		WithName("").

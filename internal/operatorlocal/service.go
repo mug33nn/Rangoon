@@ -1710,6 +1710,8 @@ func fromProtocolMeta(m *protocol.Meta) *operatorapi.Meta {
 		CWD:       m.CWD,
 		GoVersion: m.GoVersion,
 		Addrs:     m.Addrs,
+		SleepSec:  m.SleepSec,
+		Jitter:    m.Jitter,
 	}
 }
 

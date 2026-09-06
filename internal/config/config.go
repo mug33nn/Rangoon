@@ -11,7 +11,7 @@ var (
 	ClientKeyB64  = ""
 	ServerCAB64   = ""
 	SleepStr      = "5"
-	JitterStr     = "0.2"
+	JitterStr     = "20"
 	// Version is injected by generate from protocol.AgentVersion.
 	Version = "0.0"
 )

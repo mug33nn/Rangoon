@@ -50,7 +50,7 @@ func Execute(t protocol.Task, a *agent) protocol.Result {
 func dispatch(t protocol.Task, a *agent) (string, error) {
 	switch t.Cmd {
 	case "info", "sysinfo":
-		return formatMeta(collectMeta()), nil
+		return formatMeta(collectMeta(a)), nil
 	case "exec":
 		if len(t.Args) == 0 {
 			return "", fmt.Errorf("exec: no program given")
@@ -471,8 +471,8 @@ func adjustSleep(args []string, a *agent) (string, error) {
 	}
 	jitter := -1.0
 	if len(args) > 1 {
-		jitter, err = strconv.ParseFloat(args[1], 64)
-		if err != nil || jitter < 0 || jitter >= 1 {
+		jitter, err = parseJitterValue(args[1])
+		if err != nil {
 			return "", fmt.Errorf("sleep: bad jitter %q", args[1])
 		}
 	}
@@ -485,10 +485,34 @@ func adjustSleep(args []string, a *agent) (string, error) {
 	j := a.jitter
 	a.mu.Unlock()
 
-	return fmt.Sprintf("sleep set to %ss (jitter %0.2f)", args[0], j), nil
+	return fmt.Sprintf("sleep set to %ss (jitter %d%%)", args[0], int(j*100+0.5)), nil
 }
 
-func collectMeta() *protocol.Meta {
+func parseJitterValue(raw string) (float64, error) {
+	s := strings.TrimSuffix(strings.TrimSpace(raw), "%")
+	jitter, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return 0, err
+	}
+	if strings.ContainsAny(s, ".eE") {
+		if jitter < 0 || jitter > 1 {
+			return 0, fmt.Errorf("jitter out of range")
+		}
+		return jitter, nil
+	}
+	if jitter > 100 {
+		return 0, fmt.Errorf("jitter out of range")
+	}
+	if jitter >= 1 {
+		jitter = jitter / 100
+	}
+	if jitter < 0 || jitter > 1 {
+		return 0, fmt.Errorf("jitter out of range")
+	}
+	return jitter, nil
+}
+
+func collectMeta(a *agent) *protocol.Meta {
 	m := &protocol.Meta{
 		OS:        runtime.GOOS,
 		Arch:      runtime.GOARCH,
@@ -514,6 +538,15 @@ func collectMeta() *protocol.Meta {
 	if _, err := rand.Read(buf); err == nil {
 		m.ID = fmt.Sprintf("%x", buf)
 	}
+	if a != nil {
+		a.mu.Lock()
+		if a.sid != "" {
+			m.ID = a.sid
+		}
+		m.SleepSec = int(a.sleep / time.Second)
+		m.Jitter = fmt.Sprintf("%d%%", int(a.jitter*100+0.5))
+		a.mu.Unlock()
+	}
 
 	var addrs []string
 	if ifaces, err := net.Interfaces(); err == nil {
@@ -532,8 +565,8 @@ func collectMeta() *protocol.Meta {
 }
 
 func formatMeta(m *protocol.Meta) string {
-	return fmt.Sprintf("id=%s\nhost=%s\nuser=%s (uid=%s gid=%s)\nos=%s/%s\npid=%s\ncwd=%s\ngo=%s\naddrs=%s",
-		m.ID, m.Hostname, m.Username, m.UID, m.GID, m.OS, m.Arch, m.PID, m.CWD, m.GoVersion, m.Addrs)
+	return fmt.Sprintf("id=%s\nhost=%s\nuser=%s (uid=%s gid=%s)\nos=%s/%s\npid=%s\ncwd=%s\ngo=%s\nsleep=%ds jitter=%s\naddrs=%s",
+		m.ID, m.Hostname, m.Username, m.UID, m.GID, m.OS, m.Arch, m.PID, m.CWD, m.GoVersion, m.SleepSec, m.Jitter, m.Addrs)
 }
 
 func listInterfaces() (string, error) {

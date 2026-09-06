@@ -71,6 +71,8 @@ type Meta struct {
 	CWD       string `json:"cwd"`
 	GoVersion string `json:"goversion"`
 	Addrs     string `json:"addrs"`
+	SleepSec  int    `json:"sleep_seconds,omitempty"`
+	Jitter    string `json:"jitter,omitempty"`
 }
 
 // Task is a queued command for an implant.

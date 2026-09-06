@@ -74,7 +74,7 @@ func Run() error {
 	if sleepSec <= 0 {
 		sleepSec = 5
 	}
-	jitter, _ := strconv.ParseFloat(config.JitterStr, 64)
+	jitter, _ := parseJitterValue(config.JitterStr)
 
 	a := &agent{
 		client: &http.Client{
@@ -196,7 +196,7 @@ func (a *agent) handshake() error {
 	a.sid = resp.SessionID
 
 	// register (encrypted): hello with agent metadata
-	inner := protocol.Inner{Type: "hello", Meta: collectMeta()}
+	inner := protocol.Inner{Type: "hello", Meta: collectMeta(a)}
 	if _, err := a.encrypted(inner); err != nil {
 		return err
 	}
@@ -206,8 +206,8 @@ func (a *agent) handshake() error {
 // beacon sends pending results and stream traffic, returns the server's
 // reply (tasks + stream control/data).
 func (a *agent) beacon() (*protocol.Inner, error) {
+	inner := protocol.Inner{Type: "ping", Meta: collectMeta(a)}
 	a.mu.Lock()
-	inner := protocol.Inner{Type: "ping"}
 	if len(a.pending) > 0 {
 		inner.Type = "results"
 		inner.Results = a.pending

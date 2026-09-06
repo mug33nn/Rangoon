@@ -48,7 +48,7 @@ Common server flags:
 | `-listener-url` | Public URL baked into generated agents for the default listener. |
 | `-api-addr` | Operator API bind address. |
 | `-state` | Runtime state directory. Default is `server-state`. |
-| `-operator-password` | Enables password login for UI/client/TUI. |
+| `-operator-password` | Enables password login for UI/client. |
 | `-tls-hosts` | Names/IPs included in generated TLS certificate. |
 | `-rotate-tls` | Regenerate `server.crt` and `server.key`. |
 | `-no-console` | Run server without embedded console. |
@@ -99,20 +99,12 @@ Available themes:
 - `Classic Light`
 - `Dark Gold`
 
-## 4. Connect CLI or TUI
+## 4. Connect CLI
 
 CLI with local token/state:
 
 ```sh
 go run ./cmd/rangoon-client \
-  -url https://127.0.0.1:9443 \
-  -state server-state
-```
-
-TUI with local token/state:
-
-```sh
-go run ./cmd/rangoon-tui \
   -url https://127.0.0.1:9443 \
   -state server-state
 ```
@@ -126,8 +118,6 @@ go run ./cmd/rangoon-client \
   -password 'change-this-password' \
   -name client-a
 ```
-
-The TUI supports the same auth flags.
 
 ## 5. Create listeners
 
@@ -168,19 +158,19 @@ Example with a redirector:
 Generate macOS arm64:
 
 ```text
-rangoon> generate --listener=lab-https --os=darwin --arch=arm64 --sleep=30 --jitter=0.2
+rangoon> generate --listener=lab-https --os=darwin --arch=arm64 --sleep=30 --jitter=20
 ```
 
 Generate Linux amd64:
 
 ```text
-rangoon> generate --listener=lab-https --os=linux --arch=amd64 --sleep=30 --jitter=0.2
+rangoon> generate --listener=lab-https --os=linux --arch=amd64 --sleep=30 --jitter=20
 ```
 
 Generate Linux arm64:
 
 ```text
-rangoon> generate --listener=lab-https --os=linux --arch=arm64 --sleep=30 --jitter=0.2
+rangoon> generate --listener=lab-https --os=linux --arch=arm64 --sleep=30 --jitter=20
 ```
 
 Payload output goes to `out/`.
@@ -236,8 +226,12 @@ beacon> shell uname -a
 Change sleep:
 
 ```text
-beacon> sleep 30 0.2
+beacon> sleep 30 20
 ```
+
+The second value is jitter percent. For example, `sleep 30 20` means 30 seconds with 20% jitter.
+
+In the desktop UI, the `Last` column shows time since the last check-in. The `Sleep` column shows an estimated countdown until the next expected check-in using `sleep + jitter`.
 
 Return to server prompt:
 

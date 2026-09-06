@@ -264,7 +264,7 @@ exec                 run existing program on Beacon host           exec <prog> [
 shell                run command through /bin/sh -c                shell <cmdline>
 wasm                 run local WASM file in sandbox                wasm <file.wasm> [args...]
 bof                  run local BOF .o file                         bof <file.o> [args...]
-sleep                change beacon interval                        sleep <sec> [jitter 0-1]
+sleep                change beacon interval                        sleep <sec> [jitter 0-100%]
 rspawnto             show or set the spawn target                    rspawnto [/bin/sleep 9000]
 rspawn               spawn target + inject agent into it            rspawn
 rinject              inject shellcode into an existing process      rinject <pid> <file | hex:>
@@ -387,11 +387,11 @@ func generateHelpText() string {
 	return fmt.Sprintf(`Generate command
 
 Usage:
-  generate [--listener=NAME] [--type=TYPE] [--os=OS] [--arch=ARCH] [--sleep=SECONDS] [--jitter=0-1] [--url=URL] [--out=DIR] [--name=FILE]
+  generate [--listener=NAME] [--type=TYPE] [--os=OS] [--arch=ARCH] [--sleep=SECONDS] [--jitter=0-100%%] [--url=URL] [--out=DIR] [--name=FILE]
 
 Common examples:
   generate --listener=lab-https --os=linux --arch=arm64
-  generate --listener=lab-mtls --os=darwin --arch=arm64 --sleep=30 --jitter=0.2
+  generate --listener=lab-mtls --os=darwin --arch=arm64 --sleep=30 --jitter=20
   generate --type=%s --url=https://192.168.0.204:8443 --os=linux --arch=amd64
 
 Options:
@@ -400,7 +400,7 @@ Options:
   --os=OS           Target GOOS, for example linux or darwin.
   --arch=ARCH       Target GOARCH, for example amd64 or arm64.
   --sleep=SECONDS   Beacon sleep interval.
-  --jitter=0-1      Randomize sleep by this fraction.
+  --jitter=0-100%%   Randomize sleep by this percentage.
   --url=URL         Explicit server/listener URL.
   --out=DIR         Output directory.
   --name=FILE       Output filename. Default: rangoon-<os>-<arch>.
@@ -462,7 +462,7 @@ Usage:
       Cancel a queued task before it is delivered to the agent. Sent/running
       tasks cannot be cancelled by the server.
 
-  sleep <sec> [jitter 0-1]
+  sleep <sec> [jitter 0-100%]
       Change the selected agent's beacon interval.
 
 Task lifecycle:
@@ -669,7 +669,7 @@ const agentControlHelpText = `Agent control commands
 These commands require an active session. Use interact <id|index> first.
 
 Usage:
-  sleep <sec> [jitter 0-1]
+  sleep <sec> [jitter 0-100%]
       Change the selected lab agent's beacon interval.
 
 rspawnto [show]

@@ -165,7 +165,7 @@ exec                 run existing program on Beacon host           exec <prog> [
 shell                run command through /bin/sh -c                shell <cmdline>
 wasm                 run local WASM file in sandbox                wasm <file.wasm> [args...]
 bof                  run local BOF .o file                         bof <file.o> [args...]
-sleep                change beacon interval                        sleep <sec> [jitter 0-1]
+sleep                change beacon interval                        sleep <sec> [jitter 0-100%]
 rspawnto             show or set the spawn target                    rspawnto [/bin/sleep 9000]
 rspawn               spawn target + inject agent into it            rspawn
 rinject              inject shellcode into an existing process      rinject <pid> <file | hex:>

@@ -6,7 +6,6 @@ This repository contains:
 
 - `cmd/rangoon-server` - server and embedded console
 - `cmd/rangoon-client` - CLI operator client
-- `cmd/rangoon-tui` - terminal UI operator client
 - `cmd/rangoon-implant` - generated agent source
 - `rangoon-ui` - desktop operator UI
 - `bof` - macOS/Linux BOF SDK and example BOF packs
@@ -83,20 +82,12 @@ Connect with:
 - CA cert: `../server-state/server.crt`
 - password: the value from `-operator-password`
 
-## Connect with CLI or TUI
+## Connect with CLI
 
 CLI:
 
 ```sh
 go run ./cmd/rangoon-client \
-  -url https://127.0.0.1:9443 \
-  -state server-state
-```
-
-TUI:
-
-```sh
-go run ./cmd/rangoon-tui \
   -url https://127.0.0.1:9443 \
   -state server-state
 ```
@@ -136,8 +127,8 @@ Common listener types:
 From the console/client:
 
 ```text
-rangoon> generate --listener=lab-https --os=darwin --arch=arm64 --sleep=30 --jitter=0.2
-rangoon> generate --listener=lab-https --os=linux --arch=amd64 --sleep=30 --jitter=0.2
+rangoon> generate --listener=lab-https --os=darwin --arch=arm64 --sleep=30 --jitter=20
+rangoon> generate --listener=lab-https --os=linux --arch=amd64 --sleep=30 --jitter=20
 ```
 
 Output goes to `out/`.

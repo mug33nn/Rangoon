@@ -32,7 +32,7 @@ import {
   TerminalLog,
   UpdateListener
 } from '../wailsjs/go/main/UIApp';
-import { EventsOn } from '../wailsjs/runtime/runtime';
+import { EventsOn, Quit } from '../wailsjs/runtime/runtime';
 
 const DEFAULT_API_URL = 'https://127.0.0.1:9443';
 const API_URL_STORAGE_KEY = 'rangoon.apiURL';
@@ -221,7 +221,7 @@ document.querySelector('#app').innerHTML = `
           </select>
         </label>
         <label>Sleep <input id="payload-sleep" value="30"></label>
-        <label>Jitter <input id="payload-jitter" value="0.2"></label>
+        <label>Jitter % <input id="payload-jitter" value="20"></label>
         <label>Out dir <input id="payload-out" value="out"></label>
         <label>Payload name <input id="payload-name" placeholder="rangoon-darwin-arm64"></label>
       </div>
@@ -640,6 +640,30 @@ function formatAgo(raw) {
   return `${Math.round(seconds / 3600)}h`;
 }
 
+function parseJitterFraction(value) {
+  const raw = String(value || '').trim().replace(/%$/, '');
+  if (!raw) return 0;
+  const n = Number(raw);
+  if (Number.isNaN(n) || n < 0) return 0;
+  if (raw.includes('.') && n <= 1) return n;
+  if (n > 1) return n / 100;
+  return n;
+}
+
+function formatSleepCountdown(session, meta) {
+  const sleep = Number(valueOf(meta, 'sleep_seconds', 'SleepSec', 'SleepSeconds'));
+  const jitter = valueOf(meta, 'jitter', 'Jitter');
+  if (!sleep || Number.isNaN(sleep)) return '-';
+  const lastSeen = valueOf(session, 'last_seen', 'LastSeen');
+  const ts = lastSeen ? new Date(lastSeen) : null;
+  if (!ts || Number.isNaN(ts.getTime())) return `${sleep}s`;
+  const jitterFraction = parseJitterFraction(jitter);
+  const maxSleepMs = Math.round(sleep * (1 + jitterFraction) * 1000);
+  const remaining = Math.ceil((ts.getTime() + maxSleepMs - Date.now()) / 1000);
+  if (remaining <= 0) return '0s';
+  return `${remaining}s`;
+}
+
 function sessionAddresses(raw) {
   const result = { external: '-', internal: '-' };
   const addrs = String(raw || '')
@@ -673,6 +697,15 @@ function isPrivateAddress(ip) {
   return false;
 }
 
+function visibleSessionsFromSnapshot() {
+  const snap = state.snapshot || {};
+  const allSessions = valueOf(snap, 'sessions', 'Sessions') || [];
+  return stableSessionRows(allSessions.filter((session) => {
+    const id = valueOf(session, 'id', 'ID');
+    return !id || !state.hiddenSessions.has(id);
+  }));
+}
+
 function setModalVisible(id, visible) {
   const modal = $(id);
   modal.classList.toggle('hidden', !visible);
@@ -680,7 +713,23 @@ function setModalVisible(id, visible) {
 }
 
 function closeModal(id) {
-  if (id === 'login-modal') state.loginDismissed = true;
+  if (id === 'login-modal') {
+    if (!state.connected) {
+      Quit();
+      return;
+    }
+    state.loginDismissed = true;
+  }
+  setModalVisible(id, false);
+}
+
+function minimizeModal(id) {
+  if (id === 'login-modal' && !state.connected) {
+    state.loginDismissed = false;
+    setModalVisible('login-modal', true);
+    $('password')?.focus();
+    return;
+  }
   setModalVisible(id, false);
 }
 
@@ -976,8 +1025,14 @@ async function refresh() {
     if (state.activeBottomTab === 'jobs') await loadJobs();
   } catch (err) {
     state.connected = false;
+    state.snapshot = {};
+    state.selectedSession = '';
+    state.selectedListener = '';
     state.consoles.clear();
     state.restoredConsoles.clear();
+    state.loginDismissed = false;
+    renderSnapshot();
+    setLoginVisible(true);
     $('connection-status').classList.remove('connected');
     $('connection-status').textContent = `Error: ${err}`;
   }
@@ -985,11 +1040,7 @@ async function refresh() {
 
 function renderSnapshot() {
   const snap = state.snapshot || {};
-  const allSessions = valueOf(snap, 'sessions', 'Sessions') || [];
-  const sessions = stableSessionRows(allSessions.filter((session) => {
-    const id = valueOf(session, 'id', 'ID');
-    return !id || !state.hiddenSessions.has(id);
-  }));
+  const sessions = visibleSessionsFromSnapshot();
   const listeners = currentListeners();
   const clients = valueOf(snap, 'clients', 'Clients') || [];
   const health = valueOf(snap, 'health', 'Health') || {};
@@ -1005,21 +1056,56 @@ function renderSnapshot() {
   $('session-count').textContent = String(sessions.length);
 
   const body = document.querySelector('#sessions-table tbody');
-  body.innerHTML = '';
+  const existingRows = new Map();
+  body.querySelectorAll('tr[data-session-id]').forEach((row) => {
+    existingRows.set(row.dataset.sessionId, row);
+  });
+  const seenRows = new Set();
   for (const session of sessions) {
-    const meta = valueOf(session, 'meta', 'Meta') || {};
     const id = valueOf(session, 'id', 'ID');
-    const addrs = sessionAddresses(valueOf(meta, 'addrs', 'Addrs'));
-    const tr = document.createElement('tr');
-    tr.dataset.sessionId = id;
-    tr.classList.toggle('selected', id === state.selectedSession);
-    const exiting = isSessionExitPending(id);
-    const live = Boolean(valueOf(session, 'live', 'Live')) && !exiting;
-    tr.classList.toggle('session-live-row', live);
-    tr.classList.toggle('session-exiting-row', exiting);
-    const color = state.sessionColors[id];
-    if (color) tr.classList.add(`row-${color}`);
-    tr.innerHTML = `
+    if (!id) continue;
+    let tr = existingRows.get(id);
+    if (!tr) {
+      tr = document.createElement('tr');
+      tr.dataset.sessionId = id;
+      tr.addEventListener('click', () => selectSession(id));
+      tr.addEventListener('dblclick', () => interactSession(id));
+      tr.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        selectSession(id);
+        openSessionContextMenu(id, event.clientX, event.clientY);
+      });
+    }
+    renderSessionRow(tr, session, health, listeners);
+    body.appendChild(tr);
+    seenRows.add(id);
+  }
+  for (const [id, row] of existingRows) {
+    if (!seenRows.has(id)) row.remove();
+  }
+  updateSessionTimeColumns();
+
+  renderListenerDialogList(listeners);
+  renderListenerPanel();
+  renderPayloadListenerOptions(listeners);
+  if (state.selectedSession) updateSelectedSessionPanel();
+}
+
+function renderSessionRow(tr, session, health, listeners) {
+  const meta = valueOf(session, 'meta', 'Meta') || {};
+  const id = valueOf(session, 'id', 'ID');
+  const addrs = sessionAddresses(valueOf(meta, 'addrs', 'Addrs'));
+  const exiting = isSessionExitPending(id);
+  const live = Boolean(valueOf(session, 'live', 'Live')) && !exiting;
+  const color = state.sessionColors[id];
+
+  tr.className = '';
+  tr.classList.toggle('selected', id === state.selectedSession);
+  tr.classList.toggle('session-live-row', live);
+  tr.classList.toggle('session-exiting-row', exiting);
+  if (color) tr.classList.add(`row-${color}`);
+
+  const rowHTML = `
       <td class="state-cell">${sessionIcon(session, meta, exiting)}</td>
       <td>${escapeHTML(addrs.external)}</td>
       <td>${escapeHTML(addrs.internal)}</td>
@@ -1030,23 +1116,30 @@ function renderSnapshot() {
       <td>rangoon</td>
       <td>${escapeHTML(valueOf(meta, 'pid', 'PID') || '-')}</td>
       <td>${escapeHTML(valueOf(meta, 'arch', 'Arch') || '-')}</td>
-      <td>${escapeHTML(formatAgo(valueOf(session, 'last_seen', 'LastSeen')))}</td>
-      <td>-</td>
+      <td class="last-cell"></td>
+      <td class="sleep-cell"></td>
     `;
-    tr.addEventListener('click', () => selectSession(id));
-    tr.addEventListener('dblclick', () => interactSession(id));
-    tr.addEventListener('contextmenu', (event) => {
-      event.preventDefault();
-      selectSession(id);
-      openSessionContextMenu(id, event.clientX, event.clientY);
-    });
-    body.appendChild(tr);
+  if (tr.dataset.rowHtml !== rowHTML) {
+    tr.innerHTML = rowHTML;
+    tr.dataset.rowHtml = rowHTML;
   }
+}
 
-  renderListenerDialogList(listeners);
-  renderListenerPanel();
-  renderPayloadListenerOptions(listeners);
-  if (state.selectedSession) updateSelectedSessionPanel();
+function updateSessionTimeColumns() {
+  const sessionsByID = new Map();
+  for (const session of visibleSessionsFromSnapshot()) {
+    const id = valueOf(session, 'id', 'ID');
+    if (id) sessionsByID.set(id, session);
+  }
+  document.querySelectorAll('#sessions-table tbody tr[data-session-id]').forEach((tr) => {
+    const session = sessionsByID.get(tr.dataset.sessionId);
+    if (!session) return;
+    const meta = valueOf(session, 'meta', 'Meta') || {};
+    const lastCell = tr.querySelector('.last-cell');
+    const sleepCell = tr.querySelector('.sleep-cell');
+    if (lastCell) lastCell.textContent = formatAgo(valueOf(session, 'last_seen', 'LastSeen'));
+    if (sleepCell) sleepCell.textContent = formatSleepCountdown(session, meta);
+  });
 }
 
 function stableSessionRows(sessions) {
@@ -2162,6 +2255,15 @@ async function connect() {
     renderSnapshot();
     appendEvent(`listeners loaded: ${currentListeners().length}`);
   } catch (err) {
+    state.connected = false;
+    state.snapshot = {};
+    state.selectedSession = '';
+    state.selectedListener = '';
+    state.consoles.clear();
+    state.restoredConsoles.clear();
+    state.loginDismissed = false;
+    renderSnapshot();
+    setLoginVisible(true);
     $('login-status').textContent = `Connect failed: ${err}`;
     appendEvent(`connect failed: ${err}`);
   }
@@ -3217,7 +3319,15 @@ function saveSettings() {
 
 document.querySelectorAll('[data-action]').forEach((button) => {
   button.addEventListener('click', async () => {
-    switch (button.dataset.action) {
+    const action = button.dataset.action;
+    const allowedDisconnectedActions = new Set(['open-login', 'open-settings', 'help']);
+    if (!state.connected && !allowedDisconnectedActions.has(action)) {
+      state.loginDismissed = false;
+      setLoginVisible(true);
+      $('password')?.focus();
+      return;
+    }
+    switch (action) {
       case 'open-login':
         state.loginDismissed = false;
         setLoginVisible(true);
@@ -3287,7 +3397,7 @@ document.querySelectorAll('[data-modal-close]').forEach((button) => {
 });
 
 document.querySelectorAll('[data-modal-minimize]').forEach((button) => {
-  button.addEventListener('click', () => setModalVisible(button.dataset.modalMinimize, false));
+  button.addEventListener('click', () => minimizeModal(button.dataset.modalMinimize));
 });
 
 document.querySelectorAll('[data-modal-maximize]').forEach((button) => {
@@ -3746,3 +3856,4 @@ commandInput.spellcheck = false;
 appendEvent('rangoon-ui ready');
 refresh();
 setInterval(refresh, 5000);
+setInterval(updateSessionTimeColumns, 1000);

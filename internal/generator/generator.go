@@ -46,7 +46,7 @@ func Defaults(listenAddr, psk string) Options {
 		GOOS:          runtime.GOOS,
 		GOARCH:        runtime.GOARCH,
 		Sleep:         "10",
-		Jitter:        "0.2",
+		Jitter:        "20",
 		URL:           "https://" + listenAddr,
 		OutDir:        "out",
 		PSK:           psk,
@@ -66,7 +66,7 @@ func Build(opts Options) (Result, error) {
 		opts.Sleep = "10"
 	}
 	if opts.Jitter == "" {
-		opts.Jitter = "0.2"
+		opts.Jitter = "20"
 	}
 	if opts.URL == "" {
 		opts.URL = "https://" + opts.ListenAddr

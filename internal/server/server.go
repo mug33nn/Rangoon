@@ -238,6 +238,9 @@ func (s *Server) HandleMsg(env *protocol.Envelope) (*protocol.Envelope, error) {
 
 	sess.mu.Lock()
 	sess.LastSeen = time.Now()
+	if inner.Meta != nil {
+		sess.Meta = inner.Meta
+	}
 	if inner.Type == "link_tcp" {
 		sess.mu.Unlock()
 		return s.handleLinkedEnvelopes(sess, inner.Links)
@@ -247,7 +250,6 @@ func (s *Server) HandleMsg(env *protocol.Envelope) (*protocol.Envelope, error) {
 	var reply protocol.Inner
 	switch inner.Type {
 	case "hello":
-		sess.Meta = inner.Meta
 		reply.Type = "ok"
 	case "ping":
 		reply.Type = "ok"

@@ -25,6 +25,8 @@ type Meta struct {
 	CWD       string `json:"cwd,omitempty"`
 	GoVersion string `json:"go_version,omitempty"`
 	Addrs     string `json:"addrs,omitempty"`
+	SleepSec  int    `json:"sleep_seconds,omitempty"`
+	Jitter    string `json:"jitter,omitempty"`
 }
 
 type Session struct {
