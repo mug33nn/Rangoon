@@ -1,10 +1,46 @@
+import base64 as _b64
 import pathlib
 import shutil
 import subprocess
+import urllib.parse
 
 from mythic_container.MythicCommandBase import *
 from mythic_container.MythicRPC import *
 from mythic_container.PayloadBuilder import *
+
+
+def _aespsk_settings(params: dict):
+    """Map the http profile's AESPSK parameter to (crypto_type, enc_key).
+
+    The AESPSK parameter is flagged IsCryptoType by the http profile, so
+    Mythic delivers it to build() as a dict carrying the operator's choice
+    in "value" plus the generated base64 keys in "enc_key"/"dec_key"
+    (equal for aes256_hmac). Plain-string values cover older paths:
+    "none" or an already-substituted base64 key.
+    """
+    raw = params.get("AESPSK", "none")
+    if isinstance(raw, dict):
+        choice = str(raw.get("value", "none")).strip().lower()
+        enc = str(raw.get("enc_key") or raw.get("dec_key") or "").strip()
+        if choice in ("", "none"):
+            return "none", ""
+        try:
+            key = _b64.b64decode(enc, validate=True)
+            if len(key) != 32:
+                raise ValueError(f"{len(key)} bytes, want 32")
+        except Exception as exc:
+            raise ValueError(f"AESPSK {choice}: generated key is not base64 AES-256 ({exc})") from exc
+        return "aes256_hmac", enc
+    raw = str(raw).strip()
+    if raw in ("", "none"):
+        return "none", ""
+    try:
+        key = _b64.b64decode(raw, validate=True)
+        if len(key) != 32:
+            raise ValueError(f"{len(key)} bytes, want 32")
+    except Exception as exc:
+        raise ValueError(f"AESPSK value is neither none nor a base64 AES-256 key ({exc})") from exc
+    return "aes256_hmac", raw
 
 
 def _profile_name(c2) -> str:
@@ -34,6 +70,34 @@ def _param_value(params: dict, name: str, default: str = "") -> str:
     return str(value)
 
 
+def _callback_url(params: dict) -> str:
+    callback_host = _param_value(params, "callback_host").rstrip("/")
+    callback_port = _param_value(params, "callback_port").strip()
+    post_uri = _param_value(params, "post_uri", "/agent_message")
+    if not post_uri.startswith("/"):
+        post_uri = "/" + post_uri
+
+    if callback_host and callback_port:
+        parsed = urllib.parse.urlsplit(callback_host)
+        if parsed.scheme and parsed.netloc:
+            try:
+                has_port = parsed.port is not None
+            except ValueError:
+                has_port = ":" in parsed.netloc
+            if not has_port:
+                userinfo = ""
+                host = parsed.netloc
+                if "@" in host:
+                    userinfo, host = host.rsplit("@", 1)
+                    userinfo += "@"
+                if ":" in host and not host.startswith("["):
+                    host = f"[{host}]"
+                parsed = parsed._replace(netloc=f"{userinfo}{host}:{callback_port}")
+                callback_host = urllib.parse.urlunsplit(parsed).rstrip("/")
+
+    return callback_host + post_uri
+
+
 class Rangoon(PayloadType):
     name = "rangoon"
     file_extension = "bin"
@@ -41,10 +105,10 @@ class Rangoon(PayloadType):
     supported_os = [SupportedOS.Linux, SupportedOS.MacOS]
     wrapper = False
     wrapped_payloads = []
-    note = "Rangoon Go implant with Mythic-compatible HTTP tasking for basic commands."
+    note = "Rangoon cross-platform Go agent for Mythic HTTP/AESPSK callbacks, tasking, host inventory, and BOF testing."
     supports_dynamic_loading = False
     c2_profiles = ["http"]
-    mythic_encrypts = False
+    mythic_encrypts = True
     translation_container = None
     build_parameters = [
         BuildParameter(
@@ -111,15 +175,13 @@ class Rangoon(PayloadType):
 
             _, params = http_c2[0]
             callback_host = _param_value(params, "callback_host").rstrip("/")
-            post_uri = _param_value(params, "post_uri", "/agent_message")
-            if not post_uri.startswith("/"):
-                post_uri = "/" + post_uri
-            callback_url = callback_host + post_uri
+            callback_url = _callback_url(params)
 
-            aespsk = _param_value(params, "AESPSK", "none").lower()
-            if aespsk not in ("", "none"):
-                resp.build_stderr = "Set the http C2 AESPSK/crypto option to none for this plaintext MVP."
+            try:
+                crypto_type, enc_key = _aespsk_settings(params)
+            except ValueError as exc:
                 resp.set_status(BuildStatus.Error)
+                resp.build_stderr = str(exc)
                 return resp
 
             if callback_host == "" or callback_url == "":
@@ -150,15 +212,19 @@ class Rangoon(PayloadType):
                 "mythic-http",
                 "-payload-uuid",
                 self.uuid,
+                "-crypto-type",
+                crypto_type,
                 "-out",
                 str(output_path),
             ]
+            if crypto_type != "none":
+                build_cmd += ["-enc-key", enc_key]
 
             await SendMythicRPCPayloadUpdatebuildStep(
                 MythicRPCPayloadUpdateBuildStepMessage(
                     PayloadUUID=self.uuid,
                     StepName="Configuring",
-                    StepStdout=f"Using callback URL: {callback_url}",
+                    StepStdout=f"Using callback URL: {callback_url} (crypto: {crypto_type})",
                     StepSuccess=True,
                 )
             )

@@ -556,12 +556,28 @@ func collectMeta(a *agent) *protocol.Meta {
 				continue
 			}
 			for _, addr := range addrList {
-				addrs = append(addrs, addr.String())
+				if ip := metadataIPString(addr.String()); ip != "" {
+					addrs = append(addrs, ip)
+				}
 			}
 		}
 	}
 	m.Addrs = strings.Join(addrs, ", ")
 	return m
+}
+
+func metadataIPString(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	if ip, _, err := net.ParseCIDR(raw); err == nil {
+		return ip.String()
+	}
+	if i := strings.IndexByte(raw, '/'); i > 0 {
+		return raw[:i]
+	}
+	return raw
 }
 
 func formatMeta(m *protocol.Meta) string {

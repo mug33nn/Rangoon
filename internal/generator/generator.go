@@ -30,6 +30,11 @@ type Options struct {
 	ClientCertPEM     string
 	ClientKeyPEM      string
 	MythicPayloadUUID string
+	// MythicCryptoType/MythicEncKey enable aes256_hmac agent crypto in
+	// mythic-http mode. Empty type keeps the plaintext MVP. Unused by
+	// native transports.
+	MythicCryptoType string
+	MythicEncKey     string
 }
 
 type Result struct {
@@ -99,7 +104,7 @@ func Build(opts Options) (Result, error) {
 	}
 
 	ldflags := fmt.Sprintf(
-		`-s -w -X rangoon/internal/config.ServerURL=%s -X rangoon/internal/config.PSK=%s -X rangoon/internal/config.Transport=%s -X rangoon/internal/config.ClientCertB64=%s -X rangoon/internal/config.ClientKeyB64=%s -X rangoon/internal/config.ServerCAB64=%s -X rangoon/internal/config.SleepStr=%s -X rangoon/internal/config.JitterStr=%s -X rangoon/internal/config.MythicPayloadUUID=%s -X rangoon/internal/config.Version=%s`,
+		`-s -w -X rangoon/internal/config.ServerURL=%s -X rangoon/internal/config.PSK=%s -X rangoon/internal/config.Transport=%s -X rangoon/internal/config.ClientCertB64=%s -X rangoon/internal/config.ClientKeyB64=%s -X rangoon/internal/config.ServerCAB64=%s -X rangoon/internal/config.SleepStr=%s -X rangoon/internal/config.JitterStr=%s -X rangoon/internal/config.MythicPayloadUUID=%s -X rangoon/internal/config.MythicCryptoType=%s -X rangoon/internal/config.MythicEncKey=%s -X rangoon/internal/config.Version=%s`,
 		opts.URL,
 		opts.PSK,
 		opts.TransportType,
@@ -109,6 +114,8 @@ func Build(opts Options) (Result, error) {
 		opts.Sleep,
 		opts.Jitter,
 		opts.MythicPayloadUUID,
+		opts.MythicCryptoType,
+		opts.MythicEncKey,
 		protocol.AgentVersion)
 
 	if err := os.MkdirAll(opts.OutDir, 0o755); err != nil {

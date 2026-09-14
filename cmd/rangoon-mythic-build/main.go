@@ -19,6 +19,8 @@ func main() {
 		jitter        = flag.String("jitter", "20", "jitter percent")
 		transportType = flag.String("transport", transport.TypeMythicHTTP, "transport type")
 		payloadUUID   = flag.String("payload-uuid", "", "Mythic payload UUID")
+		cryptoType    = flag.String("crypto-type", "none", "Mythic agent crypto: none or aes256_hmac")
+		encKey        = flag.String("enc-key", "", "base64 AES-256 key for aes256_hmac (from Mythic)")
 		out           = flag.String("out", "", "output payload path")
 	)
 	flag.Parse()
@@ -32,6 +34,18 @@ func main() {
 	if *out == "" {
 		fatalf("-out is required")
 	}
+	switch *cryptoType {
+	case "none":
+		if *encKey != "" {
+			fatalf("-enc-key must be empty when -crypto-type is none")
+		}
+	case "aes256_hmac":
+		if *encKey == "" {
+			fatalf("-enc-key is required when -crypto-type is aes256_hmac")
+		}
+	default:
+		fatalf("-crypto-type must be none or aes256_hmac, got %q", *cryptoType)
+	}
 
 	opts := generator.Options{
 		GOOS:              *goos,
@@ -41,6 +55,8 @@ func main() {
 		Jitter:            *jitter,
 		TransportType:     *transportType,
 		MythicPayloadUUID: *payloadUUID,
+		MythicCryptoType:  *cryptoType,
+		MythicEncKey:      *encKey,
 		OutDir:            filepath.Dir(*out),
 		OutputName:        filepath.Base(*out),
 	}

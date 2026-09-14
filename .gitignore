@@ -15,3 +15,5 @@ rangoon-ui/build/
 *bk
 *.md5
 .DS_Store
+__pycache__/
+*.pyc

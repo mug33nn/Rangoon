@@ -1,6 +1,32 @@
 # Rangoon usage
 
-This guide only covers how to build and use Rangoon in an authorized macOS/Linux lab.
+This guide is for users who download Rangoon from GitHub and want to run the
+normal Rangoon server, desktop UI, CLI client, listeners, generated agents, and
+module examples in an authorized macOS/Linux lab.
+
+For Mythic-specific usage, see `docs/MYTHIC_USAGE.md`.
+
+## 0. Download from GitHub
+
+```sh
+git clone https://github.com/mug33nn/Rangoon.git
+cd Rangoon
+```
+
+Do not commit runtime files back to GitHub. Rangoon stores local runtime state
+in folders such as:
+
+```text
+server-state/
+out/
+downloads/
+logs/
+.mythic-build/
+rangoon-ui/build/
+rangoon-ui/frontend/dist/
+```
+
+These are generated locally and are ignored by Git.
 
 ## 1. Verify source
 
@@ -12,15 +38,17 @@ go mod download
 go test ./...
 ```
 
-## 2. Start a server
+If this fails, fix the local Go/toolchain issue before starting the server.
 
-Local-only:
+## 2. Start the server
+
+For the simplest local test:
 
 ```sh
 go run ./cmd/rangoon-server
 ```
 
-LAN-accessible beacon listener:
+For a LAN-accessible beacon listener:
 
 ```sh
 go run ./cmd/rangoon-server \
@@ -28,7 +56,7 @@ go run ./cmd/rangoon-server \
   -listener-url https://192.168.0.206:8443
 ```
 
-Headless server for UI/remote client usage:
+For UI or remote CLI usage, start the operator API too:
 
 ```sh
 go run ./cmd/rangoon-server \
@@ -39,6 +67,8 @@ go run ./cmd/rangoon-server \
   -tls-hosts localhost,127.0.0.1,192.168.0.206 \
   -rotate-tls
 ```
+
+Replace `192.168.0.206` with your Rangoon server IP.
 
 Common server flags:
 
@@ -58,7 +88,7 @@ Common server flags:
 
 ## 3. Connect the desktop UI
 
-Build:
+Build the UI from the repository root:
 
 ```sh
 cd rangoon-ui/frontend
@@ -88,6 +118,9 @@ Login fields:
 
 The UI remembers the last successful API URL.
 
+If the server IP changes and the UI shows a TLS certificate error, restart the
+server with the new IP in `-tls-hosts` and use `-rotate-tls`.
+
 Change UI color theme:
 
 ```text
@@ -99,7 +132,7 @@ Available themes:
 - `Classic Light`
 - `Dark Gold`
 
-## 4. Connect CLI
+## 4. Connect the CLI client
 
 CLI with local token/state:
 
@@ -153,6 +186,9 @@ Example with a redirector:
 --url=https://redirector.example:443
 ```
 
+In that example, the server still binds locally on `0.0.0.0:8443`, but agents
+connect to the public redirector URL.
+
 ## 6. Generate agents
 
 Generate macOS arm64:
@@ -183,6 +219,8 @@ Current generated payload formats:
 | Linux | ELF executable |
 
 Run the generated agent on your lab host. The session appears in the UI and console.
+
+Do not commit files from `out/`; they are generated payloads.
 
 ## 7. Basic console workflow
 

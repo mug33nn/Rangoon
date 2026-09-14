@@ -60,6 +60,10 @@ type agent struct {
 	priv *ecdh.PrivateKey
 	sid  string
 	key  []byte
+
+	// mythicKey holds the parsed AES key when the payload was built with
+	// MythicCryptoType=aes256_hmac; nil keeps the plaintext Mythic MVP.
+	mythicKey []byte
 }
 
 const (

@@ -1,82 +1,67 @@
 # Rangoon
 
-Rangoon is a macOS/Linux Command & Control framework for authorized local testing.
+Rangoon is a macOS/Linux command-and-control lab framework for systems you own
+or have explicit permission to test.
 
-This repository contains:
+It includes:
 
-- `cmd/rangoon-server` - server and embedded console
-- `cmd/rangoon-client` - CLI operator client
-- `cmd/rangoon-implant` - generated agent source
-- `rangoon-ui` - desktop operator UI
-- `integrations/mythic` - Mythic payload type MVP
-- `bof` - macOS/Linux BOF SDK and example BOF packs
-- `wasm_script` - WASM script example
-- `macho_script` - Mach-O script example
-- `shellcode` - raw shellcode test sources
+- a Go server with an embedded operator console
+- a desktop operator UI
+- a CLI operator client
+- generated macOS/Linux agents
+- a simple macOS/Linux BOF SDK
+- example WASM, Mach-O, and BOF modules
+- an optional Mythic payload-type integration
 
-Use only in systems you own or have explicit permission to test.
+## Safety and scope
 
-## Prerequisites
+Use Rangoon only in an authorized lab or on machines you control. Do not commit
+runtime state, generated payloads, logs, downloaded files, or private
+certificates.
 
-- Go, matching `go.mod`
-- Node.js/npm for the desktop UI frontend
-- macOS or Linux lab machine
+Runtime/generated paths such as `server-state/`, `out/`, `downloads/`, `logs/`,
+`.mythic-build/`, UI build output, and compiled module artifacts are ignored by
+Git.
 
-Verify the repository:
+## Requirements
+
+- Go matching the version in `go.mod`
+- Node.js/npm, only needed for the desktop UI
+- macOS or Linux test machines
+- optional: Mythic, Docker, and the Mythic `http` C2 profile for Mythic testing
+
+## Quick start from GitHub
+
+Clone and verify:
 
 ```sh
+git clone https://github.com/mug33nn/Rangoon.git
+cd Rangoon
+go mod download
 go test ./...
 ```
 
-## Start the server
-
-Local-only default:
+Start a local server with the embedded console:
 
 ```sh
 go run ./cmd/rangoon-server
 ```
 
-Private LAN listener:
-
-```sh
-go run ./cmd/rangoon-server \
-  -addr 0.0.0.0:8443 \
-  -listener-url https://192.168.0.206:8443
-```
-
-Headless server with operator password:
+For a LAN lab, start the server with an operator API for the UI:
 
 ```sh
 go run ./cmd/rangoon-server \
   -addr 0.0.0.0:8443 \
   -api-addr 0.0.0.0:9443 \
-  -no-console \
+  -listener-url https://192.168.0.206:8443 \
   -operator-password 'change-this-password' \
   -tls-hosts localhost,127.0.0.1,192.168.0.206 \
   -rotate-tls
 ```
 
-If the server IP changes, regenerate the certificate with `-tls-hosts` and `-rotate-tls`.
+Replace `192.168.0.206` with your Rangoon server IP.
 
-## Mythic payload type MVP
-
-Rangoon can also be packaged as a Mythic payload type for basic Mythic HTTP
-check-in, tasking, and response handling.
-
-Current Mythic mode supports plaintext Mythic `http` C2 with AESPSK disabled.
-See:
-
-```text
-docs/MYTHIC_USAGE.md
-```
-
-Package it:
-
-```sh
-./integrations/mythic/package_payload_type.sh
-```
-
-## Build the desktop UI
+## Build and run the desktop UI
 
 ```sh
 cd rangoon-ui/frontend
@@ -87,23 +72,22 @@ cd ..
 go build -tags "desktop,production" \
   -ldflags "-s -w -extldflags '-framework UniformTypeIdentifiers'" \
   -o build/bin/rangoon-ui .
-```
 
-Run it:
-
-```sh
 ./build/bin/rangoon-ui
 ```
 
 Connect with:
 
-- API URL: `https://127.0.0.1:9443` or your server IP
+- API URL: `https://127.0.0.1:9443` or `https://YOUR_SERVER_IP:9443`
 - CA cert: `../server-state/server.crt`
 - password: the value from `-operator-password`
+- client name: `rangoon-ui`
 
-## Connect with CLI
+The UI remembers the last successful API URL.
 
-CLI:
+## CLI operator client
+
+Local token/state auth:
 
 ```sh
 go run ./cmd/rangoon-client \
@@ -111,11 +95,11 @@ go run ./cmd/rangoon-client \
   -state server-state
 ```
 
-Password auth:
+Password auth from another machine:
 
 ```sh
 go run ./cmd/rangoon-client \
-  -url https://192.168.0.206:9443 \
+  -url https://YOUR_SERVER_IP:9443 \
   -ca server-state/server.crt \
   -password 'change-this-password' \
   -name client-a
@@ -123,12 +107,15 @@ go run ./cmd/rangoon-client \
 
 ## Create a listener
 
-From the console/client:
+From the Rangoon console or CLI client:
 
 ```text
-rangoon> listener add lab-https --type=https-beacon --bind=0.0.0.0:8443 --url=https://192.168.0.206:8443
+rangoon> listener add lab-https --type=https-beacon --bind=0.0.0.0:8443 --url=https://YOUR_SERVER_IP:8443
 rangoon> listeners
 ```
+
+`--bind` is where the Rangoon server listens.
+`--url` is what generated agents connect to.
 
 Common listener types:
 
@@ -138,76 +125,65 @@ Common listener types:
 - `quic`
 - `tcp-beacon`
 
-`--bind` is where the server listens.
-`--url` is what the generated agent connects to.
+## Generate a lab agent
 
-## Generate an agent
-
-From the console/client:
+macOS Apple Silicon:
 
 ```text
 rangoon> generate --listener=lab-https --os=darwin --arch=arm64 --sleep=30 --jitter=20
+```
+
+Linux amd64:
+
+```text
 rangoon> generate --listener=lab-https --os=linux --arch=amd64 --sleep=30 --jitter=20
 ```
 
-Output goes to `out/`.
+Linux arm64:
+
+```text
+rangoon> generate --listener=lab-https --os=linux --arch=arm64 --sleep=30 --jitter=20
+```
+
+Generated payloads are written to `out/`.
 
 Payload formats:
 
 - macOS: Mach-O executable
 - Linux: ELF executable
 
-Run the generated agent on your lab host. A session should appear in the UI or console.
+Run the generated agent on your lab host. A session should appear in the UI or
+console.
 
 ## Basic session usage
 
-List sessions:
-
 ```text
 rangoon> sessions
-```
-
-Interact:
-
-```text
 rangoon> interact 1
 beacon> help
 beacon> info
 beacon> pwd
 beacon> ls
-beacon> whoami
 beacon> ps
-```
-
-Return to the server prompt:
-
-```text
+beacon> env
+beacon> sleep 30 20
 beacon> back
 ```
 
-## File transfer
+`sleep 30 20` means a 30-second sleep with 20% jitter.
 
-Download from the agent:
+## File usage
 
 ```text
+beacon> read /etc/hosts
 beacon> download /tmp/test.txt
-```
-
-Upload to the agent:
-
-```text
 beacon> upload /local/path/test.txt /tmp/test.txt
-```
-
-Delete a remote test file:
-
-```text
 beacon> rm /tmp/test.txt
 ```
 
-## BOF usage
+## BOF, WASM, and native modules
 
-Read the BOF SDK guide:
+BOF SDK and examples:
 
 ```text
 bof/README.md
@@ -220,20 +196,47 @@ beacon> bof /absolute/path/to/bof/macos/sample.o hello
 beacon> bof /absolute/path/to/bof/linux/sample.o hello
 ```
 
-Import BOF JSON in the UI:
+UI module manifests:
 
 ```text
 bof/macos/sample.json
 bof/linux/sample.json
 bof/macos/ranbelt/ranbelt.json
 bof/linux/ranpeas/ranpeas.json
+wasm_script/hello.json
+macho_script/macho_test.json
 ```
 
-Then run the imported command from a matching macOS/Linux session.
+Load them from:
 
-## More usage
+```text
+Modules -> Script Manager -> Load
+```
+
+Run only modules that match the session OS and architecture.
+
+## Mythic integration
+
+Mythic support is optional and separate from normal Rangoon mode.
+
+- Normal Rangoon payloads connect to the Rangoon server.
+- Mythic-built payloads use `transport=mythic-http` and connect to Mythic.
 
 See:
+
+```text
+docs/MYTHIC_USAGE.md
+```
+
+Package the Mythic payload type:
+
+```sh
+./integrations/mythic/package_payload_type.sh
+```
+
+## Full usage guide
+
+For more detailed normal Rangoon usage, see:
 
 ```text
 docs/USAGE.md

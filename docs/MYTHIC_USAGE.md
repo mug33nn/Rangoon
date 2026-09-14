@@ -7,9 +7,10 @@ Rangoon has two modes:
 
 - **Rangoon mode**: the implant talks to the normal Rangoon server.
 - **Mythic mode**: the implant talks to Mythic using the Mythic `http` C2
-  profile and basic tasking format.
+  profile and Mythic tasking format.
 
-The Mythic integration is currently an MVP for basic commands.
+The Mythic integration is isolated from the normal Rangoon server/client. It is
+only used by payloads built with `transport=mythic-http`.
 
 ## What you need
 
@@ -109,7 +110,10 @@ Use:
 
 ### 4. Select commands
 
-The current Mythic MVP supports:
+The current Mythic payload type registers core and extended text-output
+commands.
+
+Core commands:
 
 ```text
 cd
@@ -121,6 +125,47 @@ pwd
 sleep
 sysinfo
 ```
+
+Extended wrappers currently present:
+
+```text
+askpass
+browser_history
+cat
+clipboard
+creds
+defenses
+disk_usage
+env
+exec
+find
+id_rsa
+interfaces
+jxa
+keychain
+keychain_find
+link_tcp
+netstat
+osa
+persist_list
+portscan
+privesc
+rinject
+rportfwd
+rspawn
+rspawnto
+routes
+service_status
+shell
+spotlight
+sshexec
+tcc
+wifi
+```
+
+These wrappers pass Mythic task arguments into Rangoon’s internal command
+dispatcher. Commands that require Mythic file handling are listed separately
+below because they are not wired through the Mythic file API yet.
 
 Select the commands you want available in Mythic.
 
@@ -139,22 +184,20 @@ If the dropdown shows both `None` and `http`, select `http`, then click
 
 ### 6. Configure the `http` C2 profile
 
-For the current Rangoon Mythic MVP, use plaintext Mythic HTTP:
+Rangoon supports plaintext and AES-encrypted Mythic HTTP. For encrypted
+traffic (recommended):
 
 ```text
-AESPSK: none
-encrypted_exchange_check: false / off
+AESPSK: aes256_hmac
+encrypted_exchange_check: true
 callback_host: http://YOUR_MYTHIC_HOST
 callback_port: 80
 post_uri: /agent_message
 ```
 
-Example:
+For plaintext (testing only):
 
 ```text
-callback_host: http://YOUR_MYTHIC_HOST
-callback_port: 80
-post_uri: /agent_message
 AESPSK: none
 encrypted_exchange_check: false
 ```
@@ -163,8 +206,8 @@ Then build the payload.
 
 ## Run commands from Mythic
 
-After the payload checks in, open the callback in Mythic and task it with basic
-commands:
+After the payload checks in, open the callback in Mythic and task it with
+commands such as:
 
 ```text
 pwd
@@ -183,50 +226,63 @@ exit
 
 ### AESPSK
 
-The current Rangoon Mythic mode supports:
+Both profile modes are supported:
 
 ```text
-AESPSK: none
-encrypted_exchange_check: false
+AESPSK: aes256_hmac   + encrypted_exchange_check: true   (encrypted, recommended)
+AESPSK: none          + encrypted_exchange_check: false  (plaintext, testing)
 ```
 
-It does not yet support:
+With `aes256_hmac`, Mythic generates a per-payload key at build time and
+passes it to the Rangoon builder through the `AESPSK` profile parameter. The
+normal Rangoon server/client mode does not use this setting.
 
-```text
-AESPSK: aes256_hmac
-encrypted_exchange_check: true
+If an older Rangoon payload type install is in place, reinstall it:
+
+```bash
+./integrations/mythic/package_payload_type.sh
+cd /path/to/Mythic
+sudo ./mythic-cli install folder /path/to/Rangoon/.mythic-build/rangoon
+sudo docker compose up -d --build --force-recreate rangoon
 ```
 
-That requires adding Mythic encrypted message support to the implant.
+A known limitation of the current response mapper: task completion is
+reported (status `success`) but `user_output` text may not appear in the
+UI for some commands — full response formatting is the next phase.
 
 ### HTTPS / 443
 
 Port `443` and HTTPS are separate from Mythic AESPSK.
 
-The current recommended starting setup is:
+Plain HTTP testing setup:
 
 ```text
 http://YOUR_MYTHIC_HOST:80
 ```
 
-After the basic mode is stable, HTTPS can be added separately.
+HTTPS/443 is configured in Mythic’s `http` C2 profile. Use a callback host that
+starts with `https://` and configure the profile/listener for port `443`.
+Rangoon embeds the callback URL Mythic gives to the builder.
 
 ## Troubleshooting
 
-### Error: `Rangoon MVP needs exactly one selected http C2 profile`
+### Error: `Rangoon needs exactly one selected http C2 profile`
 
 Start a new payload build and select only the `http` C2 profile.
 
 Make sure `None` is not selected.
 
-### Error: `Set the http C2 AESPSK/crypto option to none`
+### AESPSK build or callback errors
 
-In the `http` C2 profile settings, change:
+Check that the `http` C2 profile uses one matching pair:
 
 ```text
-AESPSK: none
-encrypted_exchange_check: false / off
+AESPSK: aes256_hmac   and encrypted_exchange_check: true
+AESPSK: none          and encrypted_exchange_check: false
 ```
+
+If you changed the profile mode, rebuild the payload and reinstall/restart the
+Rangoon Mythic container.
 
 ### `http` or `exit` does not appear in Mythic
 
@@ -256,17 +312,23 @@ Check:
 Working:
 
 - Mythic payload build
-- Mythic `http` C2 profile with AESPSK disabled
-- basic check-in
-- basic tasking
-- basic responses
+- Mythic `http` C2 profile
+- plaintext testing mode
+- AESPSK profile mode
+- check-in
+- tasking
+- text responses
+- core command wrappers
+- extended text-output command wrappers
 - `exit`
 
 Not implemented yet:
 
-- Mythic AESPSK encrypted exchange
-- HTTPS/443 default profile
-- file upload/download through Mythic
-- screenshots
+- Mythic file API integration for upload/download
+- file-backed BOF execution through Mythic
+- file-backed WASM execution through Mythic
+- file-backed Mach-O object/executable execution through Mythic
+- file-backed dylib execution through Mythic
+- screenshots through Mythic file handling
 - SOCKS/proxy
-- advanced Rangoon module commands through Mythic
+- native Rangoon module JSON loading through Mythic
