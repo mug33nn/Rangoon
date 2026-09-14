@@ -12,6 +12,9 @@ var (
 	ServerCAB64   = ""
 	SleepStr      = "5"
 	JitterStr     = "20"
+	// MythicPayloadUUID is injected for payloads built in mythic-http mode.
+	// It is the UUID Mythic assigns to the payload at build time.
+	MythicPayloadUUID = ""
 	// Version is injected by generate from protocol.AgentVersion.
 	Version = "0.0"
 )

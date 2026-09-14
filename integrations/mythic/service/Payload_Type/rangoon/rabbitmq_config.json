@@ -1,0 +1,9 @@
+{
+  "rabbitmq_host": "127.0.0.1",
+  "rabbitmq_port": 5672,
+  "rabbitmq_username": "mythic_user",
+  "rabbitmq_password": "mythic_password",
+  "rabbitmq_virtual_host": "mythic_vhost",
+  "rabbitmq_use_ssl": false,
+  "heartbeat_timeout": 30
+}

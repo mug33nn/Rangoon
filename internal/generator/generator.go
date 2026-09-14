@@ -16,19 +16,20 @@ import (
 )
 
 type Options struct {
-	GOOS          string
-	GOARCH        string
-	Sleep         string
-	Jitter        string
-	URL           string
-	OutDir        string
-	OutputName    string
-	PSK           string
-	ListenAddr    string
-	TransportType string
-	ServerCertPEM string
-	ClientCertPEM string
-	ClientKeyPEM  string
+	GOOS              string
+	GOARCH            string
+	Sleep             string
+	Jitter            string
+	URL               string
+	OutDir            string
+	OutputName        string
+	PSK               string
+	ListenAddr        string
+	TransportType     string
+	ServerCertPEM     string
+	ClientCertPEM     string
+	ClientKeyPEM      string
+	MythicPayloadUUID string
 }
 
 type Result struct {
@@ -98,7 +99,7 @@ func Build(opts Options) (Result, error) {
 	}
 
 	ldflags := fmt.Sprintf(
-		`-s -w -X rangoon/internal/config.ServerURL=%s -X rangoon/internal/config.PSK=%s -X rangoon/internal/config.Transport=%s -X rangoon/internal/config.ClientCertB64=%s -X rangoon/internal/config.ClientKeyB64=%s -X rangoon/internal/config.ServerCAB64=%s -X rangoon/internal/config.SleepStr=%s -X rangoon/internal/config.JitterStr=%s -X rangoon/internal/config.Version=%s`,
+		`-s -w -X rangoon/internal/config.ServerURL=%s -X rangoon/internal/config.PSK=%s -X rangoon/internal/config.Transport=%s -X rangoon/internal/config.ClientCertB64=%s -X rangoon/internal/config.ClientKeyB64=%s -X rangoon/internal/config.ServerCAB64=%s -X rangoon/internal/config.SleepStr=%s -X rangoon/internal/config.JitterStr=%s -X rangoon/internal/config.MythicPayloadUUID=%s -X rangoon/internal/config.Version=%s`,
 		opts.URL,
 		opts.PSK,
 		opts.TransportType,
@@ -107,6 +108,7 @@ func Build(opts Options) (Result, error) {
 		base64.StdEncoding.EncodeToString([]byte(opts.ServerCertPEM)),
 		opts.Sleep,
 		opts.Jitter,
+		opts.MythicPayloadUUID,
 		protocol.AgentVersion)
 
 	if err := os.MkdirAll(opts.OutDir, 0o755); err != nil {

@@ -8,6 +8,7 @@ This repository contains:
 - `cmd/rangoon-client` - CLI operator client
 - `cmd/rangoon-implant` - generated agent source
 - `rangoon-ui` - desktop operator UI
+- `integrations/mythic` - Mythic payload type MVP
 - `bof` - macOS/Linux BOF SDK and example BOF packs
 - `wasm_script` - WASM script example
 - `macho_script` - Mach-O script example
@@ -56,6 +57,24 @@ go run ./cmd/rangoon-server \
 ```
 
 If the server IP changes, regenerate the certificate with `-tls-hosts` and `-rotate-tls`.
+
+## Mythic payload type MVP
+
+Rangoon can also be packaged as a Mythic payload type for basic Mythic HTTP
+check-in, tasking, and response handling.
+
+Current Mythic mode supports plaintext Mythic `http` C2 with AESPSK disabled.
+See:
+
+```text
+docs/MYTHIC_USAGE.md
+```
+
+Package it:
+
+```sh
+./integrations/mythic/package_payload_type.sh
+```
 
 ## Build the desktop UI
 

@@ -92,6 +92,10 @@ func Run() error {
 		sem:         make(chan struct{}, 8), // max concurrent background jobs
 	}
 
+	if transport.NormalizeType(config.Transport) == transport.TypeMythicHTTP {
+		return a.runMythicHTTP()
+	}
+
 	if err := a.handshake(); err != nil {
 		return fmt.Errorf("handshake: %w", err)
 	}

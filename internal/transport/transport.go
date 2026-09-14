@@ -17,6 +17,7 @@ const (
 	TypeWebSocketTLS    = "websocket-tls"
 	TypeQUIC            = "quic"
 	TypeTCPBeacon       = "tcp-beacon"
+	TypeMythicHTTP      = "mythic-http"
 
 	DefaultHTTPSAgentPath     = "/api/v1/agent/checkin"
 	DefaultWebSocketAgentPath = "/api/v1/agent/stream"
