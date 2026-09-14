@@ -650,18 +650,14 @@ function parseJitterFraction(value) {
   return n;
 }
 
-function formatSleepCountdown(session, meta) {
+function formatSleepSetting(meta) {
   const sleep = Number(valueOf(meta, 'sleep_seconds', 'SleepSec', 'SleepSeconds'));
   const jitter = valueOf(meta, 'jitter', 'Jitter');
   if (!sleep || Number.isNaN(sleep)) return '-';
-  const lastSeen = valueOf(session, 'last_seen', 'LastSeen');
-  const ts = lastSeen ? new Date(lastSeen) : null;
-  if (!ts || Number.isNaN(ts.getTime())) return `${sleep}s`;
   const jitterFraction = parseJitterFraction(jitter);
-  const maxSleepMs = Math.round(sleep * (1 + jitterFraction) * 1000);
-  const remaining = Math.ceil((ts.getTime() + maxSleepMs - Date.now()) / 1000);
-  if (remaining <= 0) return '0s';
-  return `${remaining}s`;
+  const sleepText = `${sleep}s`;
+  if (!jitterFraction) return sleepText;
+  return `${sleepText} (${Math.round(jitterFraction * 100)}% jitter)`;
 }
 
 function sessionAddresses(raw) {
@@ -1138,7 +1134,7 @@ function updateSessionTimeColumns() {
     const lastCell = tr.querySelector('.last-cell');
     const sleepCell = tr.querySelector('.sleep-cell');
     if (lastCell) lastCell.textContent = formatAgo(valueOf(session, 'last_seen', 'LastSeen'));
-    if (sleepCell) sleepCell.textContent = formatSleepCountdown(session, meta);
+    if (sleepCell) sleepCell.textContent = formatSleepSetting(meta);
   });
 }
 

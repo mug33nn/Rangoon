@@ -360,6 +360,9 @@ func (a *UIApp) QueueCommand(sessionID, line string) (QueueResponse, error) {
 		cmd = "die"
 		args = nil
 	}
+	if cmd == "rspawnto" && len(args) == 1 && args[0] == "show" {
+		args = nil
+	}
 	if cmd == "wasm" {
 		if len(args) == 0 {
 			return QueueResponse{}, fmt.Errorf("usage: wasm <local-file.wasm> [args...]")
