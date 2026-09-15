@@ -362,6 +362,12 @@ func executeELFObject(obj []byte, args []byte) (string, error) {
 	if machine != elf.EM_AARCH64 && machine != elf.EM_X86_64 {
 		return "", fmt.Errorf("bof: unsupported machine %v", machine)
 	}
+	if runtime.GOARCH == "arm64" && machine != elf.EM_AARCH64 {
+		return "", fmt.Errorf("bof: object architecture %s does not match agent architecture arm64", elfMachineArch(machine))
+	}
+	if runtime.GOARCH == "amd64" && machine != elf.EM_X86_64 {
+		return "", fmt.Errorf("bof: object architecture %s does not match agent architecture amd64", elfMachineArch(machine))
+	}
 
 	// section layout mirrors the object's own image via file offsets
 	type placed struct{ base uint64 }
@@ -561,6 +567,17 @@ func executeELFObject(obj []byte, args []byte) (string, error) {
 		out = "(no output)"
 	}
 	return out, nil
+}
+
+func elfMachineArch(machine elf.Machine) string {
+	switch machine {
+	case elf.EM_AARCH64:
+		return "arm64"
+	case elf.EM_X86_64:
+		return "amd64"
+	default:
+		return machine.String()
+	}
 }
 
 // applyELFReloc patches one relocation in place.

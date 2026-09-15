@@ -108,6 +108,51 @@ Use:
 - `goarch=amd64` for Intel/AMD 64-bit
 - `goarch=arm64` for Apple Silicon or ARM64 Linux
 
+For macOS payloads, choose the build mode:
+
+```text
+macos_build: basic
+```
+
+Use `basic` when the Rangoon Mythic payload-type service is running on Linux,
+which is the normal Mythic Docker setup. This creates a macOS Mach-O payload
+that can check in and run normal Mythic/Rangoon commands, but it does not
+include macOS cgo-only native runners such as BOF, Mach-O, dylib, wasm, or
+rinject.
+
+Use:
+
+```text
+macos_build: native
+```
+
+only when the payload is built by a macOS/darwin+cgo builder. This is required
+for BOF/Mach-O/dylib/wasm/rinject support in a macOS payload. A Linux Mythic
+server can also build this mode if the Rangoon payload-type image includes a
+Darwin cross-toolchain such as osxcross.
+
+To package a Linux Mythic service image with an existing osxcross install:
+
+```bash
+export RANGOON_OSXCROSS_ROOT=/opt/osxcross
+./integrations/mythic/package_payload_type.sh
+cd /path/to/Mythic
+sudo ./mythic-cli install folder /path/to/Rangoon/.mythic-build/rangoon
+sudo ./mythic-cli build rangoon
+```
+
+The osxcross directory must contain `target/bin/o64-clang` for macOS amd64
+builds and/or `target/bin/oa64-clang` for macOS arm64 builds. Rangoon does not
+download or ship the Apple macOS SDK; provide your own SDK/toolchain on the
+Linux builder before packaging.
+
+For first-time osxcross setup on Linux, including SDK packaging, dependency
+installation, standalone Rangoon usage, and Mythic packaging, see:
+
+```text
+docs/DARWIN_CROSS_COMPILE.md
+```
+
 ### 4. Select commands
 
 The current Mythic payload type registers core and extended text-output
@@ -163,9 +208,62 @@ tcc
 wifi
 ```
 
-These wrappers pass Mythic task arguments into Rangoon’s internal command
-dispatcher. Commands that require Mythic file handling are listed separately
-below because they are not wired through the Mythic file API yet.
+Extended wrappers currently present:
+
+```text
+askpass
+browser_history
+cat
+clipboard
+creds
+defenses
+disk_usage
+env
+exec
+find
+id_rsa
+interfaces
+jxa
+keychain
+keychain_find
+link_tcp
+netstat
+osa
+persist_list
+portscan
+privesc
+rinject
+rportfwd
+rspawn
+rspawnto
+routes
+service_status
+shell
+spotlight
+sshexec
+tcc
+wifi
+```
+
+File API commands (operator attaches a file in the Mythic UI modal, the
+agent fetches it chunk by chunk, or the agent pushes files back):
+
+```text
+bof       (modal: .o file + arguments)   runs the object in memory
+wasm      (modal: .wasm + arguments)     runs the module in the sandbox
+macho     (modal: binary + arguments)    loads a Mach-O executable
+dylib     (modal: .dylib)                loads a dylib in memory (macOS)
+upload    (modal: file + remote path)    writes the file on the target
+download  <path>                         pulls the file back to Mythic
+screenshot                                captures to Mythic (macOS)
+rinject   (modal: pid + shellcode file,  injects via hex or file
+           or pid + hex literal)
+```
+
+These wrappers pass Mythic task arguments into Rangoon's internal command
+dispatcher; file commands go through the Mythic file API (512 KiB chunks,
+`upload` request entries to fetch, two-stage `download` entries to send
+files back).
 
 Select the commands you want available in Mythic.
 

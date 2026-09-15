@@ -187,6 +187,101 @@ body.col-resizing {
   gap: 0 12px;
 }
 
+.checkbox-row {
+  display: inline-flex;
+  grid-template-columns: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.checkbox-row input {
+  width: auto;
+}
+
+.playbook-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  color: #334155;
+  font-size: 12px;
+}
+
+.playbook-steps {
+  display: grid;
+  gap: 8px;
+  max-height: 320px;
+  overflow: auto;
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #f8fafc;
+}
+
+.playbook-step {
+  display: grid;
+  grid-template-columns: 32px minmax(180px, 0.8fr) minmax(220px, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  position: relative;
+}
+
+.playbook-step-number {
+  align-self: center;
+  color: #64748b;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+}
+
+.playbook-step label {
+  margin: 0;
+}
+
+.playbook-command-cell {
+  position: relative;
+}
+
+.playbook-command-menu {
+  position: absolute;
+  z-index: 25;
+  left: 0;
+  right: 0;
+  top: calc(100% + 3px);
+  max-height: 320px;
+  overflow: auto;
+  background: #ffffff;
+  border: 1px solid #94a3b8;
+  border-radius: 6px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.24);
+  padding: 4px;
+}
+
+.playbook-command-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #111827;
+  text-align: left;
+  padding: 6px 8px;
+}
+
+.playbook-command-menu button:hover,
+.playbook-command-menu button.active {
+  background: #dbeafe;
+}
+
+.playbook-command-menu small {
+  color: #64748b;
+  font-size: 11px;
+}
+
 .existing-list {
   max-height: 190px;
   overflow: auto;
@@ -956,7 +1051,8 @@ label {
 
 .listener-panel,
 .wasm-panel,
-.downloads-panel {
+.downloads-panel,
+.playbook-panel {
   height: 100%;
   display: grid;
   grid-template-rows: minmax(0, 1fr) 34px;
@@ -983,9 +1079,14 @@ label {
   flex: 0 0 34px;
 }
 
+.playbook-panel {
+  grid-template-rows: minmax(0, 1fr) 24px 34px;
+}
+
 .listener-panel.hidden,
 .wasm-panel.hidden,
-.downloads-panel.hidden {
+.downloads-panel.hidden,
+.playbook-panel.hidden {
   display: none;
 }
 
@@ -1410,7 +1511,8 @@ body.theme-light .tabs button.active .tab-close {
 
 body.theme-light .listener-panel,
 body.theme-light .wasm-panel,
-body.theme-light .downloads-panel {
+body.theme-light .downloads-panel,
+body.theme-light .playbook-panel {
   background: #f8fafc;
   color: #111827;
 }

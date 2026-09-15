@@ -99,6 +99,33 @@ func TestLinuxBOFDispatchPassesBase64Args(t *testing.T) {
 	}
 }
 
+func TestLinuxBOFRejectsWrongArchitecture(t *testing.T) {
+	var path string
+	var want string
+	switch runtime.GOARCH {
+	case "arm64":
+		path = filepath.Join("..", "..", "bof", "linux", "ranpeas", "sysinfo.o")
+		want = "object architecture amd64 does not match agent architecture arm64"
+	case "amd64":
+		path = filepath.Join("..", "..", "bof", "linux", "ranpeas", "sysinfo.arm64.o")
+		want = "object architecture arm64 does not match agent architecture amd64"
+	default:
+		t.Skipf("no opposite-arch BOF fixture for GOARCH=%s", runtime.GOARCH)
+	}
+
+	obj, err := os.ReadFile(path)
+	if err != nil {
+		t.Skipf("fixture %s not built: %v", path, err)
+	}
+	_, err = executeELFObject(obj, nil)
+	if err == nil {
+		t.Fatal("expected wrong-architecture BOF to fail")
+	}
+	if !strings.Contains(err.Error(), want) {
+		t.Fatalf("error = %q, want substring %q", err.Error(), want)
+	}
+}
+
 func TestELFSymtabRawIndexAlignment(t *testing.T) {
 	obj := readLinuxBOFObject(t)
 	f, err := elf.NewFile(bytes.NewReader(obj))

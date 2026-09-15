@@ -1,4 +1,5 @@
 import base64 as _b64
+import os
 import pathlib
 import shutil
 import subprocess
@@ -137,6 +138,18 @@ class Rangoon(PayloadType):
             default_value="20",
             description="Beacon jitter percentage.",
         ),
+        BuildParameter(
+            name="macos_build",
+            parameter_type=BuildParameterType.ChooseOne,
+            choices=["basic", "native"],
+            default_value="basic",
+            description=(
+                "macOS build mode. basic can be built by the Linux Mythic service "
+                "but excludes BOF/Mach-O/dylib/wasm/rinject runners. native enables "
+                "those runners and requires a macOS builder or a bundled Darwin "
+                "cross-toolchain such as osxcross."
+            ),
+        ),
     ]
     semver = "0.1.0"
     agent_path = pathlib.Path(".") / "rangoon"
@@ -194,14 +207,17 @@ class Rangoon(PayloadType):
                 source = self.fallback_agent_code_path
             output_path = pathlib.Path("/tmp") / f"rangoon-{self.uuid}"
             go_bin = shutil.which("go") or "/usr/local/go/bin/go"
+            goos = str(self.get_parameter("goos"))
+            goarch = str(self.get_parameter("goarch"))
+            macos_build = str(self.get_parameter("macos_build") or "basic").strip().lower()
             build_cmd = [
                 go_bin,
                 "run",
                 "./cmd/rangoon-mythic-build",
                 "-goos",
-                str(self.get_parameter("goos")),
+                goos,
                 "-goarch",
-                str(self.get_parameter("goarch")),
+                goarch,
                 "-url",
                 callback_url,
                 "-sleep",
@@ -220,11 +236,29 @@ class Rangoon(PayloadType):
             if crypto_type != "none":
                 build_cmd += ["-enc-key", enc_key]
 
+            build_env = os.environ.copy()
+            if goos == "darwin" and macos_build == "basic":
+                build_env["RANGOON_ALLOW_DARWIN_NO_CGO"] = "1"
+
+            mode_note = ""
+            if goos == "darwin":
+                if macos_build == "basic":
+                    mode_note = (
+                        "\nmacOS build mode: basic. BOF/Mach-O/dylib/wasm/rinject "
+                        "are not available in this Linux-built payload."
+                    )
+                else:
+                    mode_note = (
+                        "\nmacOS build mode: native. Requires a macOS/darwin+cgo "
+                        "builder or bundled Darwin cross-toolchain for "
+                        "BOF/Mach-O/dylib/wasm/rinject support."
+                    )
+
             await SendMythicRPCPayloadUpdatebuildStep(
                 MythicRPCPayloadUpdateBuildStepMessage(
                     PayloadUUID=self.uuid,
                     StepName="Configuring",
-                    StepStdout=f"Using callback URL: {callback_url} (crypto: {crypto_type})",
+                    StepStdout=f"Using callback URL: {callback_url} (crypto: {crypto_type}){mode_note}",
                     StepSuccess=True,
                 )
             )
@@ -232,6 +266,7 @@ class Rangoon(PayloadType):
             proc = subprocess.run(
                 build_cmd,
                 cwd=source,
+                env=build_env,
                 capture_output=True,
                 text=True,
                 timeout=240,
@@ -255,7 +290,7 @@ class Rangoon(PayloadType):
             resp.payload = output_path.read_bytes()
             resp.build_stdout = proc.stdout
             resp.build_stderr = proc.stderr
-            resp.build_message = "Built Rangoon payload in mythic-http mode."
+            resp.build_message = f"Built Rangoon payload in mythic-http mode.{mode_note}"
             return resp
         except Exception as exc:
             resp.set_status(BuildStatus.Error)

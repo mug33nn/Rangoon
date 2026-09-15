@@ -35,7 +35,7 @@ func TestMythicPlaintextPackRoundTrip(t *testing.T) {
 
 func TestSplitMetaAddrsStripsCIDR(t *testing.T) {
 	got := splitMetaAddrs("127.0.0.1/8, 192.168.0.206/24, fe80::1/64")
-	want := []string{"127.0.0.1", "192.168.0.206", "fe80::1"}
+	want := []string{"192.168.0.206", "fe80::1", "127.0.0.1"}
 	if len(got) != len(want) {
 		t.Fatalf("len = %d, want %d: %#v", len(got), len(want), got)
 	}
@@ -215,5 +215,24 @@ func TestMythicCommandAlias(t *testing.T) {
 	}
 	if task.Cmd != "env" || task.Args != nil {
 		t.Fatalf("env passthrough mismatch: %+v", task)
+	}
+}
+
+func TestMythicFileParam(t *testing.T) {
+	cases := []struct {
+		name   string
+		params map[string]any
+		want   string
+	}{
+		{"plain uuid", map[string]any{"file": "abc-123"}, "abc-123"},
+		{"wrapped file_id", map[string]any{"file": map[string]any{"file_id": "f1"}}, "f1"},
+		{"wrapped agent_file_id", map[string]any{"file": map[string]any{"agent_file_id": "f2"}}, "f2"},
+		{"missing", map[string]any{"path": "/tmp"}, ""},
+		{"nil", map[string]any{"file": nil}, ""},
+	}
+	for _, tc := range cases {
+		if got := mythicFileParam(tc.params); got != tc.want {
+			t.Fatalf("%s: got %q want %q", tc.name, got, tc.want)
+		}
 	}
 }

@@ -450,13 +450,6 @@ class RspawnCommand(RangoonBasicCommand):
     argument_class = NoArgs
 
 
-class RinectCommand(RangoonBasicCommand):
-    cmd = "rinject"
-    help_cmd = "rinject <pid> <hexshell>"
-    description = "Inject hex shellcode into a process (file-based shellcode arrives with the Mythic file API)."
-    argument_class = RinjectArgs
-
-
 class SshexecCommand(RangoonBasicCommand):
     cmd = "sshexec"
     help_cmd = "sshexec <host[:port]> <user> <key-path> <cmd...>"
@@ -562,3 +555,192 @@ class AskpassCommand(RangoonMacCommand):
     help_cmd = "askpass [text]"
     description = "Show a native password dialog."
     argument_class = ScriptArgs
+
+
+# ---- file API commands --------------------------------------------------
+# These commands transfer files through Mythic's file API: the operator
+# attaches a file (File parameter) and the agent fetches it chunk by
+# chunk, or the agent pushes files back as chunked downloads.
+
+
+class FileAndPathArgs(TaskArguments):
+    def __init__(self, command_line, **kwargs):
+        super().__init__(command_line, **kwargs)
+        self.args = [
+            CommandParameter(
+                name="file",
+                type=ParameterType.File,
+                description="File to transfer",
+                parameter_group_info=[ParameterGroupInfo(required=True, ui_position=1)],
+            ),
+            CommandParameter(
+                name="path",
+                type=ParameterType.String,
+                description="Remote destination path",
+                parameter_group_info=[ParameterGroupInfo(required=True, ui_position=2)],
+            ),
+        ]
+
+    async def parse_arguments(self):
+        raise ValueError("use the modal dialog to select a file and path")
+
+    async def parse_dictionary(self, dictionary):
+        self.load_args_from_dictionary(dictionary)
+
+
+class DownloadArgs(TaskArguments):
+    def __init__(self, command_line, **kwargs):
+        super().__init__(command_line, **kwargs)
+        self.args = [
+            CommandParameter(
+                name="path",
+                type=ParameterType.String,
+                description="Remote file path",
+                parameter_group_info=[ParameterGroupInfo(required=True)],
+            )
+        ]
+
+    async def parse_arguments(self):
+        if not self.command_line.strip():
+            raise ValueError("a path is required")
+        self.add_arg("path", self.command_line.strip())
+
+    async def parse_dictionary(self, dictionary):
+        self.load_args_from_dictionary(dictionary)
+
+
+class FileAndArgsArgs(TaskArguments):
+    def __init__(self, command_line, **kwargs):
+        super().__init__(command_line, **kwargs)
+        self.args = [
+            CommandParameter(
+                name="file",
+                type=ParameterType.File,
+                description="Module file (.o / .wasm / binary / dylib)",
+                parameter_group_info=[ParameterGroupInfo(required=True, ui_position=1)],
+            ),
+            CommandParameter(
+                name="arguments",
+                type=ParameterType.String,
+                default_value="",
+                description="Arguments passed to the module",
+                parameter_group_info=[ParameterGroupInfo(required=False, ui_position=2)],
+            ),
+        ]
+
+    async def parse_arguments(self):
+        raise ValueError("use the modal dialog to select a module file")
+
+    async def parse_dictionary(self, dictionary):
+        self.load_args_from_dictionary(dictionary)
+
+
+class FileOnlyArgs(TaskArguments):
+    def __init__(self, command_line, **kwargs):
+        super().__init__(command_line, **kwargs)
+        self.args = [
+            CommandParameter(
+                name="file",
+                type=ParameterType.File,
+                description="File",
+                parameter_group_info=[ParameterGroupInfo(required=True)],
+            )
+        ]
+
+    async def parse_arguments(self):
+        raise ValueError("use the modal dialog to select a file")
+
+    async def parse_dictionary(self, dictionary):
+        self.load_args_from_dictionary(dictionary)
+
+
+class RinjectFileArgs(TaskArguments):
+    def __init__(self, command_line, **kwargs):
+        super().__init__(command_line, **kwargs)
+        self.args = [
+            CommandParameter(
+                name="pid",
+                type=ParameterType.Number,
+                description="Target process ID",
+                parameter_group_info=[ParameterGroupInfo(required=True, ui_position=1)],
+            ),
+            CommandParameter(
+                name="file",
+                type=ParameterType.File,
+                description="Shellcode file",
+                parameter_group_info=[ParameterGroupInfo(ui_position=2)],
+            ),
+            CommandParameter(
+                name="hexshell",
+                type=ParameterType.String,
+                default_value="",
+                description="Shellcode as hex (alternative to the file)",
+                parameter_group_info=[ParameterGroupInfo(required=False, ui_position=3)],
+            ),
+        ]
+
+    async def parse_arguments(self):
+        parts = self.command_line.split()
+        if len(parts) != 2:
+            raise ValueError("rinject <pid> <hexshell>")
+        self.add_arg("pid", int(parts[0]))
+        self.add_arg("hexshell", parts[1])
+
+    async def parse_dictionary(self, dictionary):
+        self.load_args_from_dictionary(dictionary)
+
+
+class UploadCommand(RangoonBasicCommand):
+    cmd = "upload"
+    help_cmd = "upload (modal: file + remote path)"
+    description = "Upload an operator file to the target through the Mythic file API."
+    argument_class = FileAndPathArgs
+
+
+class DownloadCommand(RangoonBasicCommand):
+    cmd = "download"
+    help_cmd = "download <path>"
+    description = "Download a remote file back to Mythic."
+    argument_class = DownloadArgs
+
+
+class BofCommand(RangoonBasicCommand):
+    cmd = "bof"
+    help_cmd = "bof (modal: .o file + args)"
+    description = "Run a Rangoon BOF object in memory."
+    argument_class = FileAndArgsArgs
+
+
+class WasmCommand(RangoonBasicCommand):
+    cmd = "wasm"
+    help_cmd = "wasm (modal: .wasm file + args)"
+    description = "Run a WASM module in the sandbox."
+    argument_class = FileAndArgsArgs
+
+
+class MachoCommand(RangoonBasicCommand):
+    cmd = "macho"
+    help_cmd = "macho (modal: binary + args)"
+    description = "Load and run a Mach-O executable in memory."
+    argument_class = FileAndArgsArgs
+
+
+class DylibCommand(RangoonMacCommand):
+    cmd = "dylib"
+    help_cmd = "dylib (modal: .dylib file)"
+    description = "Load a dynamic library in memory."
+    argument_class = FileOnlyArgs
+
+
+class ScreenshotCommand(RangoonMacCommand):
+    cmd = "screenshot"
+    help_cmd = "screenshot"
+    description = "Capture the screen and return it to Mythic as a screenshot file."
+    argument_class = NoArgs
+
+
+class RinjectCommand(RangoonBasicCommand):
+    cmd = "rinject"
+    help_cmd = "rinject (modal: pid + shellcode file or hex)"
+    description = "Inject shellcode into a process via file or hex literal."
+    argument_class = RinjectFileArgs

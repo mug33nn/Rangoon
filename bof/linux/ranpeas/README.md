@@ -47,24 +47,17 @@ for f in *.c; do
 done
 ```
 
-`ranpeas.json` references the amd64 `.o` files by default. For Linux arm64 sessions, edit each manifest entry from:
-
-```json
-"bof": "sysinfo.o"
-```
-
-to:
-
-```json
-"bof": "sysinfo.arm64.o"
-```
+`ranpeas.json` references the amd64 `.o` files by default.
+For Linux arm64 sessions, use `ranpeas-arm64.json`.
 
 ## Import
 
 In Rangoon UI:
 
 1. Open `Scripts`.
-2. Import `bof/linux/ranpeas/ranpeas.json`.
+2. Import the manifest that matches the Linux session architecture:
+   - amd64: `bof/linux/ranpeas/ranpeas.json`
+   - arm64: `bof/linux/ranpeas/ranpeas-arm64.json`
 3. Make sure the `path` column points to this folder.
 
 ## Commands

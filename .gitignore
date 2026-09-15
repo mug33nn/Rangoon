@@ -2,7 +2,6 @@ out/
 downloads/
 logs/
 server-state/
-.codex-trash/
 .mythic-build/
 rangoon-ui/frontend/dist/
 rangoon-ui/build/

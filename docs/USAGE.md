@@ -197,6 +197,26 @@ Generate macOS arm64:
 rangoon> generate --listener=lab-https --os=darwin --arch=arm64 --sleep=30 --jitter=20
 ```
 
+If the Rangoon server is running on Linux and you want a full macOS payload
+with BOF/Mach-O/dylib/wasm/rinject support, install a Darwin cross-toolchain
+such as osxcross on the Linux server and start Rangoon with:
+
+```bash
+export RANGOON_OSXCROSS_ROOT=/opt/osxcross
+```
+
+The toolchain must provide `target/bin/oa64-clang` for macOS arm64 and/or
+`target/bin/o64-clang` for macOS amd64. Without a macOS builder or Darwin
+cross-toolchain, Linux can only build a basic macOS payload by setting
+`RANGOON_ALLOW_DARWIN_NO_CGO=1`; that basic payload does not include the
+macOS native module runners.
+
+For first-time osxcross setup on Linux, see:
+
+```text
+docs/DARWIN_CROSS_COMPILE.md
+```
+
 Generate Linux amd64:
 
 ```text
@@ -433,7 +453,73 @@ Run:
 beacon> hello
 ```
 
-## 14. Troubleshooting
+## 14. UI playbooks
+
+Playbooks are simple local automation lists in the desktop UI. They do not add
+new agent behavior; they queue normal commands for the selected session.
+
+Open:
+
+```text
+Modules -> Playbooks
+```
+
+Create:
+
+```text
+New -> Name -> Add Command -> Save Playbook
+```
+
+Each command row has:
+
+| Field | Meaning |
+|---|---|
+| Command | Built-in command or imported module command. Type to filter, or scroll the list. |
+| Arguments | Optional arguments for that command. |
+
+Playbook options:
+
+| Option | Meaning |
+|---|---|
+| Delay between commands | Seconds to wait before queuing the next command. `0`, `0.5`, `1`, `3`, etc. |
+| Stop playbook | Stop when a command returns an error. |
+| Skip error and go next | Continue to the next command even if one command fails. |
+
+Run:
+
+1. Select a session in the Sessions table.
+2. Open `Modules -> Playbooks`.
+3. Select a saved playbook.
+4. Click `Run`.
+
+Output appears in the normal Beacon terminal, for example:
+
+```text
+[*] playbook started: Basic (5 command(s))
+[*] playbook Basic: [1/5] info
+[*] queued t1
+[+] playbook Basic: [1/5] completed: info
+[*] playbook finished: Basic | success: 5 | error: 0
+```
+
+The command picker includes:
+
+- built-in Rangoon commands
+- imported BOF commands
+- imported Mach-O commands
+- imported dylib commands
+- imported WASM commands
+
+Imported module commands appear after loading their JSON manifest from:
+
+```text
+Modules -> Script Manager -> Load
+```
+
+Playbooks are saved locally in the desktop UI. They are not shared between
+different operator machines yet.
+
+## 15. Troubleshooting
 
 Check listening ports on macOS:
 

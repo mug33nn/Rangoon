@@ -414,6 +414,8 @@ Available transport methods:
 
 Behavior:
   Generated payloads are native executables: Mach-O for macOS and ELF for Linux.
+  Linux-hosted macOS native builds use RANGOON_OSXCROSS_ROOT or RANGOON_DARWIN_CC/RANGOON_DARWIN_CXX when a Darwin cross-toolchain is installed.
+  Set RANGOON_ALLOW_DARWIN_NO_CGO=1 only for a basic macOS payload without BOF/Mach-O/dylib/wasm/rinject runners.
   New HTTP/WebSocket payload URLs include protocol=%s and agent_version=%s.
   QUIC and TCP payload URLs do not use HTTP query parameters.
   mTLS payloads embed the lab client certificate material automatically when generated from an mTLS listener.`,

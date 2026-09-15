@@ -124,7 +124,11 @@ func Build(opts Options) (Result, error) {
 	out := filepath.Join(opts.OutDir, opts.OutputName)
 
 	build := exec.Command("go", "build", "-trimpath", "-ldflags", ldflags, "-o", out, "./cmd/rangoon-implant")
-	build.Env = append(os.Environ(), "GOOS="+opts.GOOS, "GOARCH="+opts.GOARCH)
+	buildEnv, err := buildEnvironment(opts)
+	if err != nil {
+		return Result{}, err
+	}
+	build.Env = buildEnv
 	outBytes, err := build.CombinedOutput()
 	if err != nil {
 		return Result{}, fmt.Errorf("build failed: %w\n%s", err, outBytes)
@@ -138,6 +142,163 @@ func Build(opts Options) (Result, error) {
 		URL:      opts.URL,
 		Warnings: Warnings(opts.ListenAddr, opts.URL),
 	}, nil
+}
+
+func buildEnvironment(opts Options) ([]string, error) {
+	env := os.Environ()
+	env = setEnv(env, "GOOS", opts.GOOS)
+	env = setEnv(env, "GOARCH", opts.GOARCH)
+
+	switch opts.GOOS {
+	case "darwin":
+		// macOS BOF/Mach-O/dylib/wasm/rinject support lives behind the
+		// darwin+cgo build tags. A normal Linux-hosted cross-compile would
+		// otherwise succeed as darwin,!cgo and produce a payload where those
+		// commands only return safe stub errors.
+		if runtime.GOOS == "darwin" {
+			env = setEnv(env, "CGO_ENABLED", "1")
+		} else if crossEnv, ok := darwinCrossCompilerEnv(env, opts.GOARCH); ok {
+			env = crossEnv
+			env = setEnv(env, "CGO_ENABLED", "1")
+		} else if os.Getenv("RANGOON_ALLOW_DARWIN_NO_CGO") == "1" {
+			env = setEnv(env, "CGO_ENABLED", "0")
+		} else {
+			return nil, fmt.Errorf("macOS payloads require a darwin cgo build for BOF/Mach-O/dylib/wasm/rinject support; this builder is running on %s and no Darwin cross-compiler was found. Install osxcross or set RANGOON_DARWIN_CC/RANGOON_DARWIN_CXX, or set RANGOON_ALLOW_DARWIN_NO_CGO=1 to intentionally build a basic macOS payload without those native module runners", runtime.GOOS)
+		}
+	case "linux":
+		// Linux BOF support is pure Go. Keeping cgo off also makes cross-builds
+		// deterministic from macOS.
+		env = setEnv(env, "CGO_ENABLED", "0")
+	}
+
+	return env, nil
+}
+
+func darwinCrossCompilerEnv(env []string, goarch string) ([]string, bool) {
+	cc, cxx := darwinCompilerFromEnv(goarch)
+	if cc == "" {
+		var names []string
+		switch goarch {
+		case "arm64":
+			names = []string{"oa64-clang", "arm64-apple-darwin-clang"}
+		case "amd64":
+			names = []string{"o64-clang", "x86_64-apple-darwin-clang"}
+		default:
+			return env, false
+		}
+		cc = lookPathInEnv(env, names...)
+		if cc != "" {
+			cxx = cc + "++"
+			if _, err := os.Stat(cxx); err != nil {
+				cxx = strings.TrimSuffix(cc, "clang") + "clang++"
+			}
+		}
+	}
+	if cc == "" {
+		cc, cxx = darwinCompilerFromOSXCrossRoot(goarch)
+		if cc != "" {
+			env = prependPath(env, filepath.Dir(cc))
+		}
+	}
+	if cc == "" {
+		return env, false
+	}
+	if cxx == "" {
+		cxx = cc + "++"
+	}
+	env = setEnv(env, "CC", cc)
+	env = setEnv(env, "CXX", cxx)
+	return env, true
+}
+
+func darwinCompilerFromEnv(goarch string) (string, string) {
+	archKey := strings.ToUpper(goarch)
+	archKey = strings.ReplaceAll(archKey, "AMD64", "X86_64")
+	cc := firstNonEmpty(
+		os.Getenv("RANGOON_DARWIN_"+archKey+"_CC"),
+		os.Getenv("RANGOON_DARWIN_CC"),
+	)
+	cxx := firstNonEmpty(
+		os.Getenv("RANGOON_DARWIN_"+archKey+"_CXX"),
+		os.Getenv("RANGOON_DARWIN_CXX"),
+	)
+	return cc, cxx
+}
+
+func darwinCompilerFromOSXCrossRoot(goarch string) (string, string) {
+	root := strings.TrimSpace(os.Getenv("RANGOON_OSXCROSS_ROOT"))
+	if root == "" {
+		return "", ""
+	}
+	var clang string
+	switch goarch {
+	case "arm64":
+		clang = "oa64-clang"
+	case "amd64":
+		clang = "o64-clang"
+	default:
+		return "", ""
+	}
+	cc := filepath.Join(root, "target", "bin", clang)
+	if info, err := os.Stat(cc); err != nil || info.IsDir() {
+		return "", ""
+	}
+	return cc, cc + "++"
+}
+
+func lookPathInEnv(env []string, names ...string) string {
+	pathValue := envValue(env, "PATH")
+	if pathValue == "" {
+		return ""
+	}
+	for _, dir := range filepath.SplitList(pathValue) {
+		for _, name := range names {
+			candidate := filepath.Join(dir, name)
+			info, err := os.Stat(candidate)
+			if err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+				return candidate
+			}
+		}
+	}
+	return ""
+}
+
+func prependPath(env []string, dir string) []string {
+	pathValue := envValue(env, "PATH")
+	if pathValue == "" {
+		return setEnv(env, "PATH", dir)
+	}
+	return setEnv(env, "PATH", dir+string(os.PathListSeparator)+pathValue)
+}
+
+func envValue(env []string, key string) string {
+	prefix := key + "="
+	for _, entry := range env {
+		if strings.HasPrefix(entry, prefix) {
+			return strings.TrimPrefix(entry, prefix)
+		}
+	}
+	return ""
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
+}
+
+func setEnv(env []string, key, value string) []string {
+	prefix := key + "="
+	for i, entry := range env {
+		if strings.HasPrefix(entry, prefix) {
+			env[i] = prefix + value
+			return env
+		}
+	}
+	return append(env, prefix+value)
 }
 
 func sanitizeOutputName(name string) string {

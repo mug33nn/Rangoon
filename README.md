@@ -29,6 +29,7 @@ Git.
 - Node.js/npm, only needed for the desktop UI
 - macOS or Linux test machines
 - optional: Mythic, Docker, and the Mythic `http` C2 profile for Mythic testing
+- optional: osxcross for full macOS native payload builds from Linux
 
 ## Quick start from GitHub
 
@@ -133,6 +134,23 @@ macOS Apple Silicon:
 rangoon> generate --listener=lab-https --os=darwin --arch=arm64 --sleep=30 --jitter=20
 ```
 
+If the Rangoon server is running on Linux and needs to build full macOS
+payloads with BOF/Mach-O/dylib/wasm/rinject support, install a Darwin
+cross-toolchain such as osxcross and start/package Rangoon with:
+
+```bash
+export RANGOON_OSXCROSS_ROOT=/opt/osxcross
+```
+
+For basic macOS payloads without those native runners, set
+`RANGOON_ALLOW_DARWIN_NO_CGO=1`.
+
+First-time Linux/osxcross setup is documented in:
+
+```text
+docs/DARWIN_CROSS_COMPILE.md
+```
+
 Linux amd64:
 
 ```text
@@ -215,6 +233,29 @@ Modules -> Script Manager -> Load
 
 Run only modules that match the session OS and architecture.
 
+## UI playbooks
+
+Playbooks are local UI command lists for simple repeatable checks.
+
+Open:
+
+```text
+Modules -> Playbooks
+```
+
+Workflow:
+
+1. Select a session.
+2. Open `Modules -> Playbooks`.
+3. Click `New`.
+4. Add commands and optional arguments.
+5. Choose `Stop playbook` or `Skip error and go next`.
+6. Set an optional delay between commands.
+7. Save, select the playbook, and click `Run`.
+
+The command picker includes built-in commands and imported BOF, Mach-O, dylib,
+and WASM module commands. Playbook output appears in the normal Beacon terminal.
+
 ## Mythic integration
 
 Mythic support is optional and separate from normal Rangoon mode.
@@ -226,6 +267,7 @@ See:
 
 ```text
 docs/MYTHIC_USAGE.md
+docs/DARWIN_CROSS_COMPILE.md
 ```
 
 Package the Mythic payload type:

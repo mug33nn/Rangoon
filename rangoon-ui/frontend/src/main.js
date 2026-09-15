@@ -104,6 +104,10 @@ const state = {
   hiddenSessions: new Set(),
   sessionColors: loadSessionColors(),
   scriptModules: loadScriptModules(),
+  playbooks: loadPlaybooks(),
+  selectedPlaybook: '',
+  editingPlaybook: '',
+  activePlaybookRun: null,
   activeBottomTab: 'event-log',
   editingListener: '',
   selectedListener: '',
@@ -337,6 +341,42 @@ document.querySelector('#app').innerHTML = `
     </section>
   </div>
 
+  <div id="playbook-modal" class="modal-backdrop hidden">
+    <form id="playbook-form" class="dialog action-dialog">
+      <div class="dialog-header">
+        <h1 id="playbook-dialog-title">New Playbook</h1>
+        <div class="window-controls">
+          <button type="button" data-modal-minimize="playbook-modal" aria-label="Minimize">−</button>
+          <button type="button" data-modal-maximize="playbook-modal" aria-label="Maximize">□</button>
+          <button type="button" data-modal-close="playbook-modal" aria-label="Close">×</button>
+        </div>
+      </div>
+      <p class="dialog-subtitle">Create a simple command list. Run it against the selected session; output stays in the normal Beacon terminal.</p>
+      <div class="form-grid">
+        <label>Name <input id="playbook-name" placeholder="basic-host-check"></label>
+        <label>Delay between commands
+          <input id="playbook-delay" type="number" min="0" step="0.5" value="0" placeholder="seconds">
+        </label>
+        <label>On error
+          <select id="playbook-on-error">
+            <option value="stop">Stop playbook</option>
+            <option value="continue">Skip error and go next</option>
+          </select>
+        </label>
+      </div>
+      <div class="playbook-editor-head">
+        <strong>Commands</strong>
+        <button type="button" id="playbook-add-step">Add Command</button>
+      </div>
+      <div id="playbook-steps" class="playbook-steps"></div>
+      <div id="playbook-status" class="dialog-status"></div>
+      <div class="dialog-actions">
+        <button type="button" data-modal-close="playbook-modal">Cancel</button>
+        <button type="submit">Save Playbook</button>
+      </div>
+    </form>
+  </div>
+
   <div id="session-menu" class="context-menu hidden">
     <button data-session-action="interact">Interact</button>
     <button data-session-action="note">Note / Tags</button>
@@ -415,6 +455,7 @@ document.querySelector('#app').innerHTML = `
           <div class="menu-dropdown">
             <button data-action="open-wasm-modules">Script Manager</button>
             <button data-action="wasm-load">Load Script</button>
+            <button data-action="open-playbooks">Playbooks</button>
           </div>
         </div>
         <div class="menu-item">
@@ -521,6 +562,29 @@ document.querySelector('#app').innerHTML = `
             <button data-wasm-panel-action="help" type="button">Script Help</button>
           </div>
         </section>
+        <section id="playbook-panel" class="playbook-panel hidden">
+          <div class="listener-table-wrap">
+            <table class="listener-grid">
+              <thead>
+                <tr>
+                  <th>name</th>
+                  <th>commands</th>
+                  <th>options</th>
+                  <th>last run</th>
+                </tr>
+              </thead>
+              <tbody id="playbook-table-body"></tbody>
+            </table>
+          </div>
+          <div id="playbook-panel-status" class="panel-status"></div>
+          <div class="listener-panel-actions">
+            <button data-playbook-panel-action="new" type="button">New</button>
+            <button data-playbook-panel-action="edit" type="button">Edit</button>
+            <button data-playbook-panel-action="delete" type="button">Delete</button>
+            <button data-playbook-panel-action="run" type="button">Run</button>
+            <button data-playbook-panel-action="help" type="button">Help</button>
+          </div>
+        </section>
         <section id="downloads-panel" class="downloads-panel hidden">
           <div class="panel-title">Downloads</div>
           <div class="listener-table-wrap">
@@ -604,7 +668,6 @@ document.querySelector('#app').innerHTML = `
 
     <footer class="app-footer">
       <span>Rangoon - Command &amp; Control Framework</span>
-      <span>© 2026 Rangoon</span>
     </footer>
   </div>
 `;
@@ -933,9 +996,10 @@ function activateTab(tabID) {
   document.querySelectorAll('#bottom-tabs button').forEach((button) => {
     button.classList.toggle('active', button.dataset.tab === tabID);
   });
-  $('event-log').classList.toggle('hidden', tabID === 'listeners' || tabID === 'wasm-modules' || tabID === 'downloads' || tabID === 'proxies' || tabID === 'jobs');
+  $('event-log').classList.toggle('hidden', tabID === 'listeners' || tabID === 'wasm-modules' || tabID === 'playbooks' || tabID === 'downloads' || tabID === 'proxies' || tabID === 'jobs');
   $('listener-panel').classList.toggle('hidden', tabID !== 'listeners');
   $('wasm-panel').classList.toggle('hidden', tabID !== 'wasm-modules');
+  $('playbook-panel').classList.toggle('hidden', tabID !== 'playbooks');
   $('downloads-panel').classList.toggle('hidden', tabID !== 'downloads');
   $('proxies-panel').classList.toggle('hidden', tabID !== 'proxies');
   $('jobs-panel').classList.toggle('hidden', tabID !== 'jobs');
@@ -949,6 +1013,10 @@ function activateTab(tabID) {
   }
   if (tabID === 'wasm-modules') {
     renderWASMPanel();
+    return;
+  }
+  if (tabID === 'playbooks') {
+    renderPlaybookPanel();
     return;
   }
   if (tabID === 'downloads') {
@@ -1019,6 +1087,7 @@ async function refresh() {
     if (state.activeBottomTab === 'downloads') await loadDownloads();
     if (state.activeBottomTab === 'proxies') await loadProxies();
     if (state.activeBottomTab === 'jobs') await loadJobs();
+    if (state.activeBottomTab === 'playbooks') renderPlaybookPanel();
   } catch (err) {
     state.connected = false;
     state.snapshot = {};
@@ -1293,6 +1362,50 @@ function renderWASMPanel() {
     row.innerHTML = '<td colspan="5">No scripts loaded. Click Load to add a script manifest JSON or local module file, then run the loaded command from a Beacon terminal.</td>';
     body.appendChild(row);
   }
+}
+
+function renderPlaybookPanel() {
+  const body = $('playbook-table-body');
+  if (!body) return;
+  body.innerHTML = '';
+  for (const playbook of state.playbooks) {
+    const row = document.createElement('tr');
+    row.dataset.playbookId = playbook.id;
+    row.classList.toggle('selected', playbook.id === state.selectedPlaybook);
+    row.innerHTML = `
+      <td>${escapeHTML(playbook.name || '-')}</td>
+      <td>${escapeHTML(formatPlaybookStepSummary(playbook))}</td>
+      <td>${escapeHTML(formatPlaybookOptions(playbook))}</td>
+      <td>${escapeHTML(playbook.lastRun || '-')}</td>
+    `;
+    row.addEventListener('click', () => {
+      state.selectedPlaybook = playbook.id;
+      renderPlaybookPanel();
+    });
+    row.addEventListener('dblclick', () => openPlaybookDialog('edit', playbook.id));
+    body.appendChild(row);
+  }
+  if (!state.playbooks.length) {
+    const row = document.createElement('tr');
+    row.innerHTML = '<td colspan="4">No playbooks. Click New to create a command list, then Run it against the selected session.</td>';
+    body.appendChild(row);
+  }
+}
+
+function formatPlaybookStepSummary(playbook) {
+  const steps = Array.isArray(playbook.steps) ? playbook.steps : [];
+  if (!steps.length) return 'no commands';
+  const names = steps.slice(0, 4).map((step) => step.command).filter(Boolean);
+  const suffix = steps.length > names.length ? `, +${steps.length - names.length} more` : '';
+  return `${steps.length}: ${names.join(', ')}${suffix}`;
+}
+
+function formatPlaybookOptions(playbook) {
+  const parts = [];
+  parts.push(playbook.stopOnError === false ? 'continue on error' : 'stop on error');
+  const delay = Number(playbook.delaySeconds || 0);
+  if (delay > 0) parts.push(`${delay}s delay`);
+  return parts.join(', ') || '-';
 }
 
 function scriptPanelRows() {
@@ -1743,7 +1856,7 @@ async function runWASMCommand(mod, argLine, alreadyDisplayed = false) {
   if (!mod) return false;
   if (!state.selectedSession) {
     appendEvent('select a session before running a script');
-    return true;
+    return { handled: true, error: 'select a session before running a script' };
   }
   const args = [...(Array.isArray(mod.defaultArgs) ? mod.defaultArgs : []), ...splitCommandArgs(argLine || '')];
   mod.args = argLine || '';
@@ -1770,11 +1883,14 @@ async function runWASMCommand(mod, argLine, alreadyDisplayed = false) {
       default:
         throw new Error(`unknown payload type: ${mod.payloadType}`);
     }
-    appendConsole(state.selectedSession, `[*] queued ${valueOf(res, 'task_id', 'TaskID')}`, 'status');
+    const taskID = valueOf(res, 'task_id', 'TaskID');
+    appendConsole(state.selectedSession, `[*] queued ${taskID}`, 'status');
+    return { handled: true, taskID };
   } catch (err) {
     appendConsole(state.selectedSession, `error: ${err}`, 'error');
+    return { handled: true, error: String(err) };
   }
-  return true;
+  return { handled: true };
 }
 
 function splitCommandArgs(line) {
@@ -1929,6 +2045,12 @@ function openWASMManager() {
   ensureFeatureTab('wasm-modules', 'Scripts');
   renderWASMPanel();
   activateTab('wasm-modules');
+}
+
+function openPlaybookManager() {
+  ensureFeatureTab('playbooks', 'Playbooks');
+  renderPlaybookPanel();
+  activateTab('playbooks');
 }
 
 function openDownloadsManager() {
@@ -2399,6 +2521,164 @@ async function runCommand(line) {
   }
 }
 
+async function queuePlaybookCommand(sessionID, line) {
+  appendConsole(sessionID, `beacon> ${line}`, 'command');
+  if (await runOperatorCommand(sessionID, line)) {
+    return { local: true };
+  }
+
+  const parsed = parseCommandLine(line);
+  const wasmMod = findWASMCommand(parsed.cmd);
+  if (wasmMod) {
+    const previousSession = state.selectedSession;
+    state.selectedSession = sessionID;
+    try {
+      const result = await runWASMCommand(wasmMod, parsed.rest, true);
+      return result || { local: true };
+    } finally {
+      state.selectedSession = previousSession;
+    }
+  }
+
+  try {
+    const res = await QueueCommand(sessionID, line);
+    if (valueOf(res, 'local', 'Local')) {
+      const extra = shouldAppendLoadedWASMHelp(line) ? `\n\n${formatLoadedWASMCommands()}` : '';
+      appendConsole(sessionID, `${valueOf(res, 'output', 'Output')}${extra}`, 'help');
+      return { local: true };
+    }
+    const taskID = valueOf(res, 'task_id', 'TaskID');
+    appendConsole(sessionID, `[*] queued ${taskID}`, 'status');
+    rememberQueuedTaskCommand(sessionID, taskID, parsed);
+    if (isExitCommand(parsed.cmd)) {
+      markSessionExitPending(sessionID);
+      appendEvent(`exit queued for ${shortID(sessionID)}`);
+    }
+    return { taskID };
+  } catch (err) {
+    appendConsole(sessionID, `error: ${err}`, 'error');
+    return { error: String(err) };
+  }
+}
+
+async function runSelectedPlaybook() {
+  const playbook = selectedPlaybook();
+  if (!playbook) {
+    setPlaybookPanelStatus('select a playbook first');
+    appendEvent('select a playbook first');
+    return;
+  }
+  if (!state.selectedSession) {
+    setPlaybookPanelStatus('select a session first');
+    appendEvent('select a session before running a playbook');
+    return;
+  }
+  const steps = normalizedPlaybookSteps(playbook);
+  if (!steps.length) {
+    setPlaybookPanelStatus('playbook has no commands');
+    return;
+  }
+  if (state.activePlaybookRun && !state.activePlaybookRun.done) {
+    setPlaybookPanelStatus(`playbook already running: ${state.activePlaybookRun.playbook.name}`);
+    return;
+  }
+
+  const run = {
+    id: makeID('playbook-run'),
+    playbook,
+    sessionID: state.selectedSession,
+    steps,
+    index: 0,
+    success: 0,
+    error: 0,
+    taskID: '',
+    done: false
+  };
+  state.activePlaybookRun = run;
+  playbook.lastRun = `running ${formatConsoleTime(new Date().toISOString())}`;
+  savePlaybooks();
+  renderPlaybookPanel();
+  interactSession(run.sessionID);
+  appendConsole(run.sessionID, `[*] playbook started: ${playbook.name} (${steps.length} command(s))`, 'status');
+  setPlaybookPanelStatus(`running: ${playbook.name}`);
+  await runNextPlaybookStep(run);
+}
+
+async function runNextPlaybookStep(run) {
+  if (!run || run.done || state.activePlaybookRun !== run) return;
+  if (run.index >= run.steps.length) {
+    finishPlaybookRun(run);
+    return;
+  }
+
+  const step = run.steps[run.index];
+  const line = playbookStepLine(step);
+  appendConsole(run.sessionID, `[*] playbook ${run.playbook.name}: [${run.index + 1}/${run.steps.length}] ${line}`, 'status');
+  const result = await queuePlaybookCommand(run.sessionID, line);
+  if (result?.taskID) {
+    run.taskID = result.taskID;
+    return;
+  }
+  if (result?.error) {
+    run.error++;
+    appendConsole(run.sessionID, `[-] playbook ${run.playbook.name}: [${run.index + 1}/${run.steps.length}] queue error: ${result.error}`, 'error');
+    if (run.playbook.stopOnError !== false) {
+      finishPlaybookRun(run);
+      return;
+    }
+  } else {
+    run.success++;
+    appendConsole(run.sessionID, `[+] playbook ${run.playbook.name}: [${run.index + 1}/${run.steps.length}] local command completed`, 'status');
+  }
+  run.index++;
+  scheduleNextPlaybookStep(run);
+}
+
+function handlePlaybookTaskResult(sessionID, taskID, error) {
+  const run = state.activePlaybookRun;
+  if (!run || run.done || run.sessionID !== sessionID || run.taskID !== taskID) return;
+  const stepNumber = run.index + 1;
+  const line = playbookStepLine(run.steps[run.index]);
+  if (error) {
+    run.error++;
+    appendConsole(run.sessionID, `[-] playbook ${run.playbook.name}: [${stepNumber}/${run.steps.length}] failed: ${line}`, 'error');
+    run.taskID = '';
+    run.index++;
+    if (run.playbook.stopOnError !== false) {
+      finishPlaybookRun(run);
+      return;
+    }
+  } else {
+    run.success++;
+    appendConsole(run.sessionID, `[+] playbook ${run.playbook.name}: [${stepNumber}/${run.steps.length}] completed: ${line}`, 'status');
+    run.taskID = '';
+    run.index++;
+  }
+  scheduleNextPlaybookStep(run);
+}
+
+function scheduleNextPlaybookStep(run) {
+  const delay = Math.max(0, Number(run.playbook.delaySeconds || 0) || 0);
+  if (delay > 0 && run.index < run.steps.length) {
+    setPlaybookPanelStatus(`waiting ${delay}s before next command`);
+    setTimeout(() => runNextPlaybookStep(run), delay * 1000);
+    return;
+  }
+  runNextPlaybookStep(run);
+}
+
+function finishPlaybookRun(run) {
+  if (!run || run.done) return;
+  run.done = true;
+  const stopped = run.index < run.steps.length;
+  const summary = `[*] playbook ${stopped ? 'stopped' : 'finished'}: ${run.playbook.name} | success: ${run.success} | error: ${run.error}`;
+  appendConsole(run.sessionID, summary, run.error ? 'error' : 'status');
+  setPlaybookPanelStatus(summary.replace('[*] ', ''));
+  run.playbook.lastRun = `${run.error ? 'errors' : 'ok'} ${formatConsoleTime(new Date().toISOString())}`;
+  savePlaybooks();
+  renderPlaybookPanel();
+}
+
 function isExitCommand(cmd) {
   return ['exit', 'quit', 'kill', 'die'].includes(String(cmd || '').toLowerCase());
 }
@@ -2824,6 +3104,33 @@ function saveSessionColors() {
   localStorage.setItem('rangoon.sessionColors', JSON.stringify(state.sessionColors));
 }
 
+function makeID(prefix) {
+  if (globalThis.crypto?.randomUUID) return `${prefix}-${globalThis.crypto.randomUUID()}`;
+  return `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function selectedPlaybook() {
+  return state.playbooks.find((playbook) => playbook.id === state.selectedPlaybook) || null;
+}
+
+function normalizedPlaybookSteps(playbook) {
+  return (Array.isArray(playbook?.steps) ? playbook.steps : [])
+    .map((step) => ({
+      command: String(step.command || '').trim(),
+      args: String(step.args || '').trim()
+    }))
+    .filter((step) => step.command);
+}
+
+function playbookStepLine(step) {
+  return [String(step.command || '').trim(), String(step.args || '').trim()].filter(Boolean).join(' ');
+}
+
+function setPlaybookPanelStatus(message = '') {
+  const el = $('playbook-panel-status');
+  if (el) el.textContent = message;
+}
+
 function loadScriptModules() {
   try {
     const modules = JSON.parse(localStorage.getItem('rangoon.scriptModules') || localStorage.getItem('rangoon.wasmModules') || '[]');
@@ -2839,6 +3146,34 @@ function loadScriptModules() {
 
 function saveScriptModules() {
   localStorage.setItem('rangoon.scriptModules', JSON.stringify(state.scriptModules));
+}
+
+function loadPlaybooks() {
+  try {
+    const playbooks = JSON.parse(localStorage.getItem('rangoon.playbooks') || '[]');
+    if (!Array.isArray(playbooks)) return [];
+    return playbooks
+      .map((playbook) => ({
+        id: String(playbook.id || makeID('playbook')),
+        name: String(playbook.name || '').trim(),
+        stopOnError: playbook.stopOnError !== false,
+        delaySeconds: Math.max(0, Number(playbook.delaySeconds || 0) || 0),
+        steps: Array.isArray(playbook.steps) ? playbook.steps
+          .map((step) => ({
+            command: String(step.command || '').trim(),
+            args: String(step.args || '').trim()
+          }))
+          .filter((step) => step.command) : [],
+        lastRun: String(playbook.lastRun || '')
+      }))
+      .filter((playbook) => playbook.name);
+  } catch {
+    return [];
+  }
+}
+
+function savePlaybooks() {
+  localStorage.setItem('rangoon.playbooks', JSON.stringify(state.playbooks));
 }
 
 function loadWASMModules() {
@@ -3049,6 +3384,34 @@ function helpCompletionValues() {
   ]);
 }
 
+function commandCatalogValues() {
+  return uniqueSorted([
+    ...builtinCommandCompletions,
+    ...state.scriptModules.map((mod) => mod.command)
+  ]);
+}
+
+function commandCatalogLabel(command) {
+  const mod = findWASMCommand(command);
+  return mod ? `${command} (${scriptTypeLabel(mod)})` : command;
+}
+
+function normalizeCatalogCommand(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  const match = commandCatalogValues().find((command) => command.toLowerCase() === raw.toLowerCase());
+  return match || raw;
+}
+
+function filteredCommandCatalog(query) {
+  const needle = String(query || '').trim().toLowerCase();
+  const values = commandCatalogValues();
+  if (!needle) return values;
+  return values
+    .filter((command) => command.toLowerCase().includes(needle) || commandCatalogLabel(command).toLowerCase().includes(needle))
+    .slice(0, 40);
+}
+
 function commonPrefix(values) {
   if (!values.length) return '';
   let prefix = values[0];
@@ -3248,6 +3611,16 @@ function activeTabOutput() {
   if (state.activeBottomTab === 'wasm-modules') {
     return scriptPanelRows().map((row) => `${row.commandLabel}\t${row.typeLabel}\t${row.moduleLabel}\t${row.displayPath}\t${row.status || '-'}`).join('\n');
   }
+  if (state.activeBottomTab === 'playbooks') {
+    return state.playbooks
+      .map((playbook) => [
+        playbook.name || '-',
+        formatPlaybookStepSummary(playbook),
+        formatPlaybookOptions(playbook),
+        playbook.lastRun || '-'
+      ].join('\t'))
+      .join('\n');
+  }
   if (state.activeBottomTab === 'downloads') {
     return (Array.isArray(state.downloads) ? state.downloads : [])
       .map((rec) => [
@@ -3313,6 +3686,206 @@ function saveSettings() {
   appendEvent(`theme changed: ${theme === 'light' ? 'classic light' : 'dark gold'}`);
 }
 
+function openPlaybookDialog(mode = 'new', playbookID = '') {
+  const playbook = mode === 'edit'
+    ? state.playbooks.find((item) => item.id === playbookID)
+    : null;
+  state.editingPlaybook = playbook?.id || '';
+  $('playbook-dialog-title').textContent = playbook ? `Edit Playbook: ${playbook.name}` : 'New Playbook';
+  $('playbook-name').value = playbook?.name || '';
+  $('playbook-delay').value = String(playbook?.delaySeconds || 0);
+  $('playbook-on-error').value = playbook?.stopOnError === false ? 'continue' : 'stop';
+  renderPlaybookStepEditor(playbook ? normalizedPlaybookSteps(playbook) : [{ command: 'sysinfo', args: '' }]);
+  $('playbook-status').textContent = '';
+  setModalVisible('playbook-modal', true);
+  $('playbook-name').focus();
+}
+
+function renderPlaybookStepEditor(steps) {
+  const root = $('playbook-steps');
+  root.innerHTML = '';
+  const normalized = Array.isArray(steps) && steps.length ? steps : [{ command: 'sysinfo', args: '' }];
+  normalized.forEach((step, index) => {
+    const row = document.createElement('div');
+    row.className = 'playbook-step';
+    row.innerHTML = `
+      <div class="playbook-step-number">${index + 1}</div>
+      <div class="playbook-command-cell">
+        <label>Command
+          <input class="playbook-command" value="${escapeHTML(step.command || '')}" placeholder="type to filter commands">
+        </label>
+        <div class="playbook-command-menu hidden"></div>
+      </div>
+      <label>Arguments
+        <input class="playbook-args" value="${escapeHTML(step.args || '')}" placeholder="optional arguments">
+      </label>
+      <button type="button" class="danger playbook-remove-step">Remove</button>
+    `;
+    const commandInput = row.querySelector('.playbook-command');
+    commandInput.addEventListener('input', () => showPlaybookCommandMenu(row));
+    commandInput.addEventListener('focus', () => showPlaybookCommandMenu(row));
+    commandInput.addEventListener('blur', () => {
+      commandInput.value = normalizeCatalogCommand(commandInput.value);
+      setTimeout(() => hidePlaybookCommandMenu(row), 120);
+    });
+    commandInput.addEventListener('keydown', (event) => handlePlaybookCommandKey(event, row));
+    row.querySelector('.playbook-remove-step').addEventListener('click', () => {
+      row.remove();
+      renumberPlaybookSteps();
+    });
+    root.appendChild(row);
+  });
+  renumberPlaybookSteps();
+}
+
+function renumberPlaybookSteps() {
+  document.querySelectorAll('#playbook-steps .playbook-step-number').forEach((el, index) => {
+    el.textContent = String(index + 1);
+  });
+}
+
+function showPlaybookCommandMenu(row) {
+  const input = row.querySelector('.playbook-command');
+  const menu = row.querySelector('.playbook-command-menu');
+  if (!input || !menu) return;
+  const commands = filteredCommandCatalog(input.value);
+  if (!commands.length) {
+    menu.classList.add('hidden');
+    menu.innerHTML = '';
+    return;
+  }
+  menu.innerHTML = commands.map((command, index) => `
+    <button type="button" data-command="${escapeHTML(command)}" class="${index === 0 ? 'active' : ''}">
+      <span>${escapeHTML(command)}</span>
+      <small>${escapeHTML(commandCatalogLabel(command).replace(command, '').trim())}</small>
+    </button>
+  `).join('');
+  menu.querySelectorAll('button[data-command]').forEach((button) => {
+    button.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      choosePlaybookCommand(row, button.dataset.command);
+    });
+  });
+  menu.classList.remove('hidden');
+}
+
+function hidePlaybookCommandMenu(row) {
+  row.querySelector('.playbook-command-menu')?.classList.add('hidden');
+}
+
+function choosePlaybookCommand(row, command) {
+  const input = row.querySelector('.playbook-command');
+  if (!input) return;
+  input.value = normalizeCatalogCommand(command);
+  hidePlaybookCommandMenu(row);
+  row.querySelector('.playbook-args')?.focus();
+}
+
+function activePlaybookCommandButton(menu) {
+  return menu?.querySelector('button.active') || null;
+}
+
+function movePlaybookCommandActive(menu, direction) {
+  const buttons = [...(menu?.querySelectorAll('button[data-command]') || [])];
+  if (!buttons.length) return;
+  const current = buttons.findIndex((button) => button.classList.contains('active'));
+  const next = current < 0
+    ? 0
+    : Math.min(buttons.length - 1, Math.max(0, current + direction));
+  buttons.forEach((button, index) => button.classList.toggle('active', index === next));
+  buttons[next].scrollIntoView({ block: 'nearest' });
+}
+
+function handlePlaybookCommandKey(event, row) {
+  const menu = row.querySelector('.playbook-command-menu');
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    showPlaybookCommandMenu(row);
+    movePlaybookCommandActive(menu, 1);
+    return;
+  }
+  if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    showPlaybookCommandMenu(row);
+    movePlaybookCommandActive(menu, -1);
+    return;
+  }
+  if (event.key === 'Enter' || event.key === 'Tab') {
+    const active = activePlaybookCommandButton(menu);
+    if (active && !menu.classList.contains('hidden')) {
+      event.preventDefault();
+      choosePlaybookCommand(row, active.dataset.command);
+    }
+    return;
+  }
+  if (event.key === 'Escape') {
+    hidePlaybookCommandMenu(row);
+  }
+}
+
+function readPlaybookEditorSteps() {
+  return [...document.querySelectorAll('#playbook-steps .playbook-step')]
+    .map((row) => ({
+      command: normalizeCatalogCommand(row.querySelector('.playbook-command')?.value || ''),
+      args: row.querySelector('.playbook-args')?.value.trim() || ''
+    }))
+    .filter((step) => step.command);
+}
+
+function addPlaybookEditorStep(command = 'sysinfo', args = '') {
+  const steps = readPlaybookEditorSteps();
+  steps.push({ command, args });
+  renderPlaybookStepEditor(steps);
+}
+
+function savePlaybookFromDialog() {
+  const name = $('playbook-name').value.trim();
+  const steps = readPlaybookEditorSteps();
+  if (!name) {
+    $('playbook-status').textContent = 'playbook name is required';
+    return;
+  }
+  if (!steps.length) {
+    $('playbook-status').textContent = 'add at least one command';
+    return;
+  }
+  const record = {
+    id: state.editingPlaybook || makeID('playbook'),
+    name,
+    stopOnError: $('playbook-on-error').value !== 'continue',
+    delaySeconds: Math.max(0, Number($('playbook-delay').value || 0) || 0),
+    steps,
+    lastRun: state.playbooks.find((item) => item.id === state.editingPlaybook)?.lastRun || ''
+  };
+  const idx = state.playbooks.findIndex((item) => item.id === record.id);
+  if (idx >= 0) {
+    state.playbooks[idx] = record;
+  } else {
+    state.playbooks.push(record);
+  }
+  state.selectedPlaybook = record.id;
+  state.editingPlaybook = '';
+  savePlaybooks();
+  renderPlaybookPanel();
+  setModalVisible('playbook-modal', false);
+  appendEvent(`playbook saved: ${record.name}`);
+}
+
+function deleteSelectedPlaybook() {
+  const playbook = selectedPlaybook();
+  if (!playbook) {
+    setPlaybookPanelStatus('select a playbook first');
+    return;
+  }
+  if (!window.confirm(`Delete playbook "${playbook.name}"?`)) return;
+  state.playbooks = state.playbooks.filter((item) => item.id !== playbook.id);
+  state.selectedPlaybook = state.playbooks[0]?.id || '';
+  savePlaybooks();
+  renderPlaybookPanel();
+  setPlaybookPanelStatus(`deleted: ${playbook.name}`);
+  appendEvent(`playbook deleted: ${playbook.name}`);
+}
+
 document.querySelectorAll('[data-action]').forEach((button) => {
   button.addEventListener('click', async () => {
     const action = button.dataset.action;
@@ -3347,6 +3920,9 @@ document.querySelectorAll('[data-action]').forEach((button) => {
         break;
       case 'open-wasm-modules':
         openWASMManager();
+        break;
+      case 'open-playbooks':
+        openPlaybookManager();
         break;
       case 'open-downloads':
         openDownloadsManager();
@@ -3528,6 +4104,49 @@ document.querySelectorAll('[data-wasm-panel-action]').forEach((button) => {
         break;
       case 'help':
         showScriptHelp();
+        break;
+    }
+  });
+});
+
+document.querySelectorAll('[data-playbook-panel-action]').forEach((button) => {
+  button.addEventListener('click', async () => {
+    const action = button.dataset.playbookPanelAction;
+    switch (action) {
+      case 'new':
+        openPlaybookDialog('new');
+        break;
+      case 'edit': {
+        const playbook = selectedPlaybook();
+        if (!playbook) {
+          setPlaybookPanelStatus('select a playbook first');
+          return;
+        }
+        openPlaybookDialog('edit', playbook.id);
+        break;
+      }
+      case 'delete':
+        deleteSelectedPlaybook();
+        break;
+      case 'run':
+        await runSelectedPlaybook();
+        break;
+      case 'help':
+        window.alert([
+          'Playbooks',
+          '',
+          'Playbooks run a saved list of commands against the selected session.',
+          '',
+          'Commands are queued one at a time.',
+          'Results appear in the normal Beacon terminal.',
+          'Imported script commands are available in the command picker after loading their JSON/module.',
+          '',
+          'Recommended workflow:',
+          '  1. Select a Beacon session.',
+          '  2. Modules > Playbooks.',
+          '  3. New, add commands and arguments.',
+          '  4. Run.'
+        ].join('\n'));
         break;
     }
   });
@@ -3765,7 +4384,7 @@ document.addEventListener('keydown', (event) => {
   closeSessionContextMenu();
   closeTerminalContextMenu();
   closeCommandInputContextMenu();
-  for (const id of ['listener-modal', 'payload-modal', 'session-modal', 'settings-modal', 'help-modal', 'script-help-modal']) {
+  for (const id of ['listener-modal', 'payload-modal', 'session-modal', 'settings-modal', 'help-modal', 'script-help-modal', 'playbook-modal']) {
     setModalVisible(id, false);
   }
 });
@@ -3804,6 +4423,13 @@ $('settings-form').addEventListener('submit', (event) => {
   saveSettings();
 });
 
+$('playbook-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  savePlaybookFromDialog();
+});
+
+$('playbook-add-step').addEventListener('click', () => addPlaybookEditorStep());
+
 $('command-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const line = $('command-input').value.trim();
@@ -3841,6 +4467,7 @@ EventsOn('rangoon:result', async (ev) => {
   const persist = !operator || operator === state.operatorName;
   appendConsole(sessionID, `[*] [${taskID}] ${error ? `error: ${error}` : data}`, error ? 'error' : 'output', persist, operator);
   updateCWDFromResult(sessionID, taskID, data, error);
+  handlePlaybookTaskResult(sessionID, taskID, error);
   await loadDownloads();
 });
 
