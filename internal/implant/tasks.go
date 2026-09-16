@@ -115,6 +115,8 @@ func dispatch(t protocol.Task, a *agent) (string, error) {
 		return rinjectCommand(a, t.Args)
 	case "env":
 		return strings.Join(os.Environ(), "\n"), nil
+	case "whoami":
+		return currentIdentity(), nil
 	case "pwd":
 		return os.Getwd()
 	case "find":
@@ -583,6 +585,75 @@ func metadataIPString(raw string) string {
 func formatMeta(m *protocol.Meta) string {
 	return fmt.Sprintf("id=%s\nhost=%s\nuser=%s (uid=%s gid=%s)\nos=%s/%s\npid=%s\ncwd=%s\ngo=%s\nsleep=%ds jitter=%s\naddrs=%s",
 		m.ID, m.Hostname, m.Username, m.UID, m.GID, m.OS, m.Arch, m.PID, m.CWD, m.GoVersion, m.SleepSec, m.Jitter, m.Addrs)
+}
+
+func currentUsername() string {
+	if u, err := user.Current(); err == nil && strings.TrimSpace(u.Username) != "" {
+		return u.Username
+	}
+	if v := strings.TrimSpace(os.Getenv("USER")); v != "" {
+		return v
+	}
+	if v := strings.TrimSpace(os.Getenv("LOGNAME")); v != "" {
+		return v
+	}
+	return strconv.Itoa(os.Geteuid())
+}
+
+func currentIdentity() string {
+	username := currentUsername()
+	uid := os.Getuid()
+	euid := os.Geteuid()
+	gid := os.Getgid()
+	egid := os.Getegid()
+
+	groupLabels, groupNames := currentGroupLabels()
+	privilege := currentPrivilegeLabel(euid, groupNames)
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "%-12s %s\n", "username", username)
+	fmt.Fprintf(&b, "%-12s %d/%d\n", "uid/euid", uid, euid)
+	fmt.Fprintf(&b, "%-12s %d/%d\n", "gid/egid", gid, egid)
+	if len(groupLabels) > 0 {
+		fmt.Fprintf(&b, "%-12s %s\n", "groups", strings.Join(groupLabels, ", "))
+	}
+	fmt.Fprintf(&b, "%-12s %s", "privilege", privilege)
+	return b.String()
+}
+
+func currentGroupLabels() ([]string, map[string]bool) {
+	groupIDs, err := os.Getgroups()
+	if err != nil {
+		return nil, nil
+	}
+	labels := make([]string, 0, len(groupIDs))
+	names := make(map[string]bool, len(groupIDs))
+	for _, gid := range groupIDs {
+		id := strconv.Itoa(gid)
+		label := id
+		if g, err := user.LookupGroupId(id); err == nil {
+			name := strings.TrimSpace(g.Name)
+			if name != "" {
+				label = fmt.Sprintf("%s(%s)", name, id)
+				names[strings.ToLower(name)] = true
+			}
+		}
+		labels = append(labels, label)
+	}
+	sort.Strings(labels)
+	return labels, names
+}
+
+func currentPrivilegeLabel(euid int, groupNames map[string]bool) string {
+	if euid == 0 {
+		return "root"
+	}
+	for _, name := range []string{"admin", "sudo", "wheel"} {
+		if groupNames[name] {
+			return "admin/sudo-capable"
+		}
+	}
+	return "standard user"
 }
 
 func listInterfaces() (string, error) {

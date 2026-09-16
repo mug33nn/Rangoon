@@ -169,6 +169,7 @@ ps
 pwd
 sleep
 sysinfo
+whoami
 ```
 
 Extended wrappers currently present:

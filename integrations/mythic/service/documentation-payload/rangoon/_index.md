@@ -51,6 +51,7 @@ Core:
 - `info`
 - `sysinfo`
 - `pwd`
+- `whoami`
 - `cd`
 - `ls`
 - `cat`

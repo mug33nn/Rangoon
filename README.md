@@ -33,6 +33,10 @@ Git.
 
 ## Quick start from GitHub
 
+First-time users should start here:
+
+[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)
+
 Clone and verify:
 
 ```sh
@@ -182,6 +186,7 @@ beacon> help
 beacon> info
 beacon> pwd
 beacon> ls
+beacon> whoami
 beacon> ps
 beacon> env
 beacon> sleep 30 20
@@ -278,8 +283,7 @@ Package the Mythic payload type:
 
 ## Full usage guide
 
-For more detailed normal Rangoon usage, see:
+For first-time setup and detailed normal Rangoon usage, see:
 
-```text
-docs/USAGE.md
-```
+- [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)
+- [docs/USAGE.md](docs/USAGE.md)

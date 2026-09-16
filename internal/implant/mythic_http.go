@@ -649,7 +649,7 @@ func rangoonArgsFromMythic(command string, rawParams string) ([]string, error) {
 	}
 
 	switch command {
-	case "info", "sysinfo", "pwd", "ps", "exit", "env", "netstat", "interfaces",
+	case "info", "sysinfo", "pwd", "whoami", "ps", "exit", "env", "netstat", "interfaces",
 		"routes", "disk_usage", "defenses", "creds", "rspawn", "tcc", "keychain",
 		"ps_net", "privesc", "persist_list", "wifi", "browser_history", "id_rsa",
 		"clipboard", "clipboard_watch":

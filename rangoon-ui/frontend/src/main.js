@@ -3340,6 +3340,7 @@ const builtinCommandCompletions = Object.freeze([
   'wasm',
   'wasm-modules',
   'wasmhelp',
+  'whoami',
   'wifi',
   'write'
 ]);

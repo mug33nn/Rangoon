@@ -123,6 +123,13 @@ class PwdCommand(RangoonBasicCommand):
     argument_class = NoArgs
 
 
+class WhoamiCommand(RangoonBasicCommand):
+    cmd = "whoami"
+    help_cmd = "whoami"
+    description = "Print the current user, IDs, groups, and privilege label."
+    argument_class = NoArgs
+
+
 class PsCommand(RangoonBasicCommand):
     cmd = "ps"
     help_cmd = "ps"

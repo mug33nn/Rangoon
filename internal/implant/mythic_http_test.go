@@ -151,6 +151,7 @@ func TestRangoonArgsFromMythic(t *testing.T) {
 		{name: "cd path", command: "cd", params: map[string]any{"path": "/opt"}, want: []string{"/opt"}},
 		{name: "sleep", command: "sleep", params: map[string]any{"seconds": 30.0, "jitter": 15.0}, want: []string{"30", "15"}},
 		{name: "pwd", command: "pwd", params: nil, want: nil},
+		{name: "whoami", command: "whoami", params: nil, want: nil},
 		{name: "env", command: "env", params: nil, want: nil},
 		{name: "rm", command: "rm", params: map[string]any{"path": "/tmp/x"}, want: []string{"/tmp/x"}},
 		{name: "shell", command: "shell", params: map[string]any{"command_line": "id; uname"}, want: []string{"id; uname"}},

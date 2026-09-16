@@ -284,12 +284,3 @@ There are also Beacon-style helper names:
 
 For your first BOFs, avoid `BeaconPrintf`, `printf`, `malloc`, and OS library
 calls. Start with `BOF_PRINT`, `BOF_ARG_STRING`, and `BOF_LINE`.
-
-## Common Mistakes
-
-- macOS Beacon cannot load `linux/sample.o`.
-- Linux Beacon cannot load `macos/sample.o`.
-- Linux arm64 Beacon needs a Linux arm64 object.
-- Linux amd64 Beacon needs a Linux amd64 object.
-- The output must be an object file. Use `-c`.
-- If you edit `sample.c`, compile again before loading the `.o`.

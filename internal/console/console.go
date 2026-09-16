@@ -254,6 +254,7 @@ upload               upload local file to remote host              upload <local
 get                  remote host downloads URL to file             get <url> <remote-path>
 
 info / sysinfo       host, user, OS, process metadata              info
+whoami               show current user and privilege              whoami
 ps / processes       process list                                  ps
 env                  environment variables                         env
 disk_usage           filesystem usage                              disk_usage
@@ -563,6 +564,9 @@ Usage:
 
   env
       Show environment variables.
+
+  whoami
+      Show the current effective username, UID/GID, groups, and privilege label.
 
   pwd
       Show current working directory.

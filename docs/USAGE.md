@@ -6,6 +6,10 @@ module examples in an authorized macOS/Linux lab.
 
 For Mythic-specific usage, see `docs/MYTHIC_USAGE.md`.
 
+If this is your first time using Rangoon, start with:
+
+[docs/GETTING_STARTED.md](GETTING_STARTED.md)
+
 ## 0. Download from GitHub
 
 ```sh
