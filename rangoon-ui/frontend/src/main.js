@@ -20,6 +20,7 @@ import {
   QueueWASMModule,
   RemoveSession,
   Results,
+  RunProxyCommand,
   SelectScriptFile,
   SetSessionNote,
   SetSessionTags,
@@ -117,6 +118,7 @@ const state = {
   proxies: [],
   proxyError: '',
   selectedProxy: '',
+  proxyTerminal: [],
   jobs: [],
   selectedJob: '',
   exitingSessions: new Map(),
@@ -629,6 +631,7 @@ document.querySelector('#app').innerHTML = `
             </table>
           </div>
           <div class="listener-panel-actions">
+            <button data-proxy-panel-action="terminal" type="button">Terminal</button>
             <button data-proxy-panel-action="stop" type="button">Stop</button>
             <button data-proxy-panel-action="refresh" type="button">Refresh</button>
             <button data-proxy-panel-action="help" type="button">Help</button>
@@ -661,7 +664,7 @@ document.querySelector('#app').innerHTML = `
       </div>
       <div class="session-bar" id="session-bar">no session selected</div>
       <form id="command-form" class="command-line">
-        <span>beacon&gt;</span>
+        <span id="command-prompt">beacon&gt;</span>
         <input id="command-input" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send">
       </form>
     </section>
@@ -969,6 +972,10 @@ function ensureFeatureTab(tabID, label) {
   $('bottom-tabs').appendChild(createClosableTab(tabID, label));
 }
 
+function ensureProxyTerminalTab() {
+  ensureFeatureTab('proxy-terminal', 'Proxy Terminal');
+}
+
 function createClosableTab(tabID, label) {
   const button = document.createElement('button');
   button.dataset.tab = tabID;
@@ -996,6 +1003,7 @@ function activateTab(tabID) {
   document.querySelectorAll('#bottom-tabs button').forEach((button) => {
     button.classList.toggle('active', button.dataset.tab === tabID);
   });
+  updateCommandPrompt();
   $('event-log').classList.toggle('hidden', tabID === 'listeners' || tabID === 'wasm-modules' || tabID === 'playbooks' || tabID === 'downloads' || tabID === 'proxies' || tabID === 'jobs');
   $('listener-panel').classList.toggle('hidden', tabID !== 'listeners');
   $('wasm-panel').classList.toggle('hidden', tabID !== 'wasm-modules');
@@ -1005,6 +1013,10 @@ function activateTab(tabID) {
   $('jobs-panel').classList.toggle('hidden', tabID !== 'jobs');
   if (tabID === 'event-log') {
     renderEventLog();
+    return;
+  }
+  if (tabID === 'proxy-terminal') {
+    renderProxyTerminal();
     return;
   }
   if (tabID === 'listeners') {
@@ -1038,6 +1050,16 @@ function activateTab(tabID) {
   }
 }
 
+function updateCommandPrompt() {
+  const prompt = $('command-prompt');
+  if (!prompt) return;
+  if (state.activeBottomTab === 'proxy-terminal') {
+    prompt.textContent = 'proxy>';
+    return;
+  }
+  prompt.textContent = 'beacon>';
+}
+
 function interactSession(sessionID) {
   if (!sessionID) {
     appendEvent('interact failed: no selected session ID');
@@ -1061,6 +1083,32 @@ function renderSessionConsole(sessionID) {
     })
     .join('\n') + (lines.length ? '\n' : '');
   el.scrollTop = el.scrollHeight;
+}
+
+function appendProxyConsole(line, type = 'output') {
+  if (type === 'command') rememberCommand(extractCommandFromTerminalLine(line));
+  state.proxyTerminal.push({ line, type, at: new Date().toISOString() });
+  if (state.proxyTerminal.length > 500) state.proxyTerminal.shift();
+  ensureProxyTerminalTab();
+  if (state.activeBottomTab === 'proxy-terminal') {
+    renderProxyTerminal();
+  }
+}
+
+function renderProxyTerminal() {
+  const el = $('event-log');
+  el.innerHTML = state.proxyTerminal
+    .map((entry) => `<span class="terminal-line terminal-${escapeHTML(entry.type || 'output')}"><span class="terminal-time">[${escapeHTML(formatConsoleTime(entry.at))}]</span> ${escapeHTML(entry.line)}</span>`)
+    .join('\n') + (state.proxyTerminal.length ? '\n' : '');
+  el.scrollTop = el.scrollHeight;
+}
+
+function openProxyTerminal() {
+  ensureProxyTerminalTab();
+  if (!state.proxyTerminal.length) {
+    appendProxyConsole('Proxy terminal ready. Configure proxychains manually, then run commands here. Rangoon will execute them with proxychains4.', 'help');
+  }
+  activateTab('proxy-terminal');
 }
 
 function formatConsoleTime(raw) {
@@ -2521,6 +2569,94 @@ async function runCommand(line) {
   }
 }
 
+async function runProxyTerminalCommand(line) {
+  appendProxyConsole(`proxy> ${line}`, 'command');
+  const parsed = parseCommandLine(line);
+  if (parsed.cmd === 'help') {
+    appendProxyConsole(proxyTerminalHelp(), 'help');
+    return;
+  }
+  if (parsed.cmd === 'clear') {
+    state.proxyTerminal = [];
+    renderProxyTerminal();
+    return;
+  }
+  if (parsed.cmd === 'socks') {
+    if ((parsed.parts[1] || '').toLowerCase() === 'stop') {
+      const stopped = await StopSocks();
+      appendProxyConsole(stopped ? 'socks listener stopped' : 'socks listener not running', 'status');
+      if (stopped) {
+        state.proxies = [];
+        state.selectedProxy = '';
+        state.proxyError = '';
+      }
+      await loadProxies();
+      return;
+    }
+    await startSocksForSelectedSession(parsed.parts[1] || '1080', appendProxyConsole);
+    return;
+  }
+
+  try {
+    const res = await RunProxyCommand(line);
+    const output = valueOf(res, 'output', 'Output') || '';
+    const exitCode = Number(valueOf(res, 'exit_code', 'ExitCode') || 0);
+    const runner = valueOf(res, 'runner', 'Runner') || 'proxychains';
+    const proxy = valueOf(res, 'proxy', 'Proxy') || 'user config';
+    if (output) appendProxyConsole(output, exitCode === 0 ? 'output' : 'error');
+    if (valueOf(res, 'timed_out', 'TimedOut')) {
+      appendProxyConsole(`command timed out after 15m via ${runner} ${proxy}`, 'error');
+      return;
+    }
+    appendProxyConsole(`exit ${exitCode} via ${runner} ${proxy}`, exitCode === 0 ? 'status' : 'error');
+  } catch (err) {
+    appendProxyConsole(`proxy command failed: ${err}`, 'error');
+  }
+}
+
+async function startSocksForSelectedSession(rawPort = '1080', writeLine = appendEvent, requestedSessionID = state.selectedSession) {
+  const sessionID = requestedSessionID;
+  if (!sessionID) {
+    writeLine('select a session first', 'error');
+    return false;
+  }
+  const port = Number(rawPort || 1080);
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
+    writeLine('usage: socks [port]', 'error');
+    return false;
+  }
+  try {
+    const addr = await StartSocks(sessionID, port);
+    writeLine(`socks5 listening on ${addr} via ${shortID(sessionID)}`, 'status');
+    setOptimisticSocksProxy(sessionID, addr);
+    await loadProxies();
+    return true;
+  } catch (err) {
+    writeLine(`socks failed: ${err}`, 'error');
+    return false;
+  }
+}
+
+function proxyTerminalHelp() {
+  return [
+    'Proxy Terminal',
+    '',
+    'Commands run locally through proxychains4/proxychains.',
+    'Rangoon does not edit or generate proxychains config.',
+    'Edit your proxychains config manually, for example:',
+    '  socks5 127.0.0.1 1080',
+    '',
+    'Built-ins:',
+    '  socks [port]   start SOCKS through selected Beacon',
+    '  socks stop     stop SOCKS listener',
+    '  clear          clear this terminal',
+    '',
+    'Examples:',
+    '  curl https://ifconfig.me',
+    '  curl http://target.internal'
+  ].join('\n');
+}
+
 async function queuePlaybookCommand(sessionID, line) {
   appendConsole(sessionID, `beacon> ${line}`, 'command');
   if (await runOperatorCommand(sessionID, line)) {
@@ -2774,19 +2910,7 @@ async function runOperatorCommand(sessionID, line) {
       await loadProxies();
       return true;
     }
-    const port = Number(parts[1] || 1080);
-    if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-      appendConsole(sessionID, 'usage: socks [port] | socks stop', 'error');
-      return true;
-    }
-    try {
-      const addr = await StartSocks(sessionID, port);
-      appendConsole(sessionID, `socks5 listening on ${addr} via ${shortID(sessionID)}`, 'status');
-      setOptimisticSocksProxy(sessionID, addr);
-      await loadProxies();
-    } catch (err) {
-      appendConsole(sessionID, `socks failed: ${err}`, 'error');
-    }
+    await startSocksForSelectedSession(parts[1] || '1080', (message, type = 'status') => appendConsole(sessionID, message, type), sessionID);
     return true;
   }
   if (cmd === 'tasks') {
@@ -3213,7 +3337,7 @@ function rememberCommand(line) {
 function extractCommandFromTerminalLine(line) {
   const clean = String(line || '').trim();
   if (!clean) return '';
-  return clean.replace(/^beacon>\s*/i, '').trim();
+  return clean.replace(/^(beacon|proxy)>\s*/i, '').trim();
 }
 
 function mergeCommandHistoryFromConsoleLines(lines) {
@@ -3609,6 +3733,11 @@ function activeTabOutput() {
       return `[${formatConsoleTime(item.at)}] ${item.line}`;
     }).join('\n');
   }
+  if (state.activeBottomTab === 'proxy-terminal') {
+    return state.proxyTerminal
+      .map((entry) => `[${formatConsoleTime(entry.at)}] ${entry.line}`)
+      .join('\n');
+  }
   if (state.activeBottomTab === 'wasm-modules') {
     return scriptPanelRows().map((row) => `${row.commandLabel}\t${row.typeLabel}\t${row.moduleLabel}\t${row.displayPath}\t${row.status || '-'}`).join('\n');
   }
@@ -3669,6 +3798,11 @@ function clearActiveTerminalTab() {
     const sessionID = state.activeBottomTab.slice('session:'.length);
     state.consoles.set(sessionID, []);
     renderSessionConsole(sessionID);
+    return;
+  }
+  if (state.activeBottomTab === 'proxy-terminal') {
+    state.proxyTerminal = [];
+    renderProxyTerminal();
   }
 }
 
@@ -4214,6 +4348,9 @@ document.querySelectorAll('[data-proxy-panel-action]').forEach((button) => {
   button.addEventListener('click', async () => {
     const action = button.dataset.proxyPanelAction;
     switch (action) {
+      case 'terminal':
+        openProxyTerminal();
+        break;
       case 'stop': {
         const stopped = await StopSocks();
         appendEvent(stopped ? 'socks stopped' : 'socks listener not running');
@@ -4234,6 +4371,9 @@ document.querySelectorAll('[data-proxy-panel-action]').forEach((button) => {
           'Proxy Pivots',
           '',
           'Current implementation shows server-side SOCKS pivots.',
+          'Open Terminal to run local commands through proxychains4/proxychains from inside Rangoon.',
+          'Rangoon uses the normal proxychains config. It does not generate or edit config files.',
+          'Users should add the SOCKS listener manually, for example: socks5 127.0.0.1 1080',
           '',
           'Start:',
           '  Type from a Beacon terminal: socks [port]',
@@ -4437,6 +4577,10 @@ $('command-form').addEventListener('submit', async (event) => {
   if (!line) return;
   rememberCommand(line);
   $('command-input').value = '';
+  if (state.activeBottomTab === 'proxy-terminal') {
+    await runProxyTerminalCommand(line);
+    return;
+  }
   await runCommand(line);
 });
 

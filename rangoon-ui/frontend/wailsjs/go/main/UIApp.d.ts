@@ -45,6 +45,8 @@ export function RemoveSession(arg1:string):Promise<void>;
 
 export function Results(arg1:string):Promise<Array<operatorapi.ResultEvent>>;
 
+export function RunProxyCommand(arg1:string):Promise<main.ProxyCommandResponse>;
+
 export function SelectScriptFile():Promise<string>;
 
 export function SetSessionNote(arg1:string,arg2:string):Promise<void>;

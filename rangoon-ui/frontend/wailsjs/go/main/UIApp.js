@@ -86,6 +86,10 @@ export function Results(arg1) {
   return window['go']['main']['UIApp']['Results'](arg1);
 }
 
+export function RunProxyCommand(arg1) {
+  return window['go']['main']['UIApp']['RunProxyCommand'](arg1);
+}
+
 export function SelectScriptFile() {
   return window['go']['main']['UIApp']['SelectScriptFile']();
 }

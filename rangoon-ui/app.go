@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -61,6 +63,14 @@ type QueueResponse struct {
 	TaskID string `json:"task_id,omitempty"`
 	Local  bool   `json:"local,omitempty"`
 	Output string `json:"output,omitempty"`
+}
+
+type ProxyCommandResponse struct {
+	Output   string `json:"output"`
+	Proxy    string `json:"proxy"`
+	Runner   string `json:"runner"`
+	ExitCode int    `json:"exit_code"`
+	TimedOut bool   `json:"timed_out,omitempty"`
 }
 
 type DownloadRecord = operatorapi.DownloadRecord
@@ -336,6 +346,55 @@ func (a *UIApp) Proxies() ([]ProxyPivot, error) {
 	return client.ProxiesWithError()
 }
 
+func (a *UIApp) RunProxyCommand(line string) (ProxyCommandResponse, error) {
+	client, _ := a.currentClient()
+	if client == nil {
+		return ProxyCommandResponse{}, fmt.Errorf("not connected")
+	}
+	line = strings.TrimSpace(line)
+	if line == "" {
+		return ProxyCommandResponse{}, fmt.Errorf("command is empty")
+	}
+	proxychains, ok := findProxychains()
+	if !ok {
+		return ProxyCommandResponse{}, fmt.Errorf("proxychains4/proxychains not found in PATH")
+	}
+	proxyAddr, _ := activeSocksProxyAddr(client)
+
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	defer cancel()
+
+	shell, args := proxyCommandShell(line, proxychains)
+	if shell == "" {
+		return ProxyCommandResponse{}, fmt.Errorf("proxy terminal is not supported on %s", runtime.GOOS)
+	}
+	cmd := exec.CommandContext(ctx, shell, args...)
+	cmd.Env = proxychainsCommandEnv(os.Environ())
+	out, runErr := cmd.CombinedOutput()
+	resp := ProxyCommandResponse{
+		Output: strings.TrimRight(string(out), "\n"),
+		Proxy:  proxyAddr,
+		Runner: "proxychains",
+	}
+	if ctx.Err() == context.DeadlineExceeded {
+		resp.ExitCode = -1
+		resp.TimedOut = true
+		return resp, nil
+	}
+	if runErr != nil {
+		if exitErr, ok := runErr.(*exec.ExitError); ok {
+			resp.ExitCode = exitErr.ExitCode()
+			return resp, nil
+		}
+		return resp, runErr
+	}
+	return resp, nil
+}
+
 func (a *UIApp) QueueCommand(sessionID, line string) (QueueResponse, error) {
 	client, _ := a.currentClient()
 	if client == nil {
@@ -430,6 +489,60 @@ func (a *UIApp) QueueCommand(sessionID, line string) (QueueResponse, error) {
 		return QueueResponse{}, err
 	}
 	return QueueResponse{TaskID: taskID}, nil
+}
+
+func activeSocksProxyAddr(client *operatorclient.Client) (string, error) {
+	proxies, err := client.ProxiesWithError()
+	if err != nil {
+		return "", err
+	}
+	for _, proxy := range proxies {
+		if strings.EqualFold(proxy.Type, "socks5") && strings.EqualFold(proxy.Status, "running") && strings.TrimSpace(proxy.BindAddr) != "" {
+			return strings.TrimSpace(proxy.BindAddr), nil
+		}
+	}
+	return "", fmt.Errorf("no active SOCKS pivot")
+}
+
+func proxyCommandShell(line, proxychains string) (string, []string) {
+	if runtime.GOOS == "windows" {
+		return "", nil
+	}
+	return proxychains, []string{"/bin/sh", "-lc", line}
+}
+
+func proxychainsCommandEnv(env []string) []string {
+	blocked := map[string]bool{
+		"all_proxy":     true,
+		"http_proxy":    true,
+		"https_proxy":   true,
+		"ftp_proxy":     true,
+		"no_proxy":      true,
+		"rangoon_socks": true,
+	}
+	out := make([]string, 0, len(env))
+	for _, item := range env {
+		key, _, ok := strings.Cut(item, "=")
+		if !ok {
+			out = append(out, item)
+			continue
+		}
+		if blocked[strings.ToLower(key)] {
+			continue
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
+func findProxychains() (string, bool) {
+	for _, name := range []string{"proxychains4", "proxychains"} {
+		path, err := exec.LookPath(name)
+		if err == nil {
+			return path, true
+		}
+	}
+	return "", false
 }
 
 func (a *UIApp) QueueDownload(sessionID, remotePath, _ string) (DownloadRecord, error) {

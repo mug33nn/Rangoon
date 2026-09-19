@@ -96,6 +96,26 @@ export namespace main {
 	        this.output = source["output"];
 	    }
 	}
+	export class ProxyCommandResponse {
+	    output: string;
+	    proxy: string;
+	    runner: string;
+	    exit_code: number;
+	    timed_out?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProxyCommandResponse(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.output = source["output"];
+	        this.proxy = source["proxy"];
+	        this.runner = source["runner"];
+	        this.exit_code = source["exit_code"];
+	        this.timed_out = source["timed_out"];
+	    }
+	}
 	export class ScriptManifestCommand {
 	    name: string;
 	    usage?: string;
@@ -784,4 +804,3 @@ export namespace operatorapi {
 	}
 
 }
-
