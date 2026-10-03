@@ -127,9 +127,11 @@ const state = {
   contextSession: '',
   loginDismissed: false,
   operatorName: '',
-  commandHistory: loadCommandHistory(),
+  commandHistories: new Map(),
+  commandContext: '',
   commandHistoryIndex: -1,
   commandDraft: '',
+  commandDrafts: new Map(),
   sessionOrder: new Map(),
   nextSessionOrder: 1,
   uiTheme: loadUITheme()
@@ -950,7 +952,7 @@ function renderEventLog() {
 }
 
 function appendConsole(sessionID, line, type = 'output', persist = true, operator = state.operatorName) {
-	if (type === 'command') rememberCommand(extractCommandFromTerminalLine(line));
+	if (type === 'command') rememberCommand(`session:${sessionID}`, extractCommandFromTerminalLine(line));
 	if (!state.consoles.has(sessionID)) state.consoles.set(sessionID, []);
 	const entry = { line, type, at: new Date().toISOString(), operator };
   state.consoles.get(sessionID).push(entry);
@@ -999,6 +1001,8 @@ function closeBottomTab(tabID) {
 }
 
 function activateTab(tabID) {
+  const sessionID = tabID.startsWith('session:') ? tabID.slice('session:'.length) : state.selectedSession;
+  switchCommandContext(commandContextFor(tabID, sessionID));
   state.activeBottomTab = tabID;
   document.querySelectorAll('#bottom-tabs button').forEach((button) => {
     button.classList.toggle('active', button.dataset.tab === tabID);
@@ -1066,6 +1070,7 @@ function interactSession(sessionID) {
     return;
   }
   state.selectedSession = sessionID;
+  switchCommandContext(commandContextFor(`session:${sessionID}`, sessionID));
   ensureSessionTab(sessionID);
   updateSelectedSessionPanel();
   renderSnapshot();
@@ -1086,7 +1091,7 @@ function renderSessionConsole(sessionID) {
 }
 
 function appendProxyConsole(line, type = 'output') {
-  if (type === 'command') rememberCommand(extractCommandFromTerminalLine(line));
+  if (type === 'command') rememberCommand('proxy-terminal', extractCommandFromTerminalLine(line));
   state.proxyTerminal.push({ line, type, at: new Date().toISOString() });
   if (state.proxyTerminal.length > 500) state.proxyTerminal.shift();
   ensureProxyTerminalTab();
@@ -1140,6 +1145,7 @@ async function refresh() {
     state.connected = false;
     state.snapshot = {};
     state.selectedSession = '';
+    switchCommandContext(commandContextFor());
     state.selectedListener = '';
     state.consoles.clear();
     state.restoredConsoles.clear();
@@ -2328,6 +2334,7 @@ function openPayloadDialog() {
 
 function selectSession(sessionID) {
   state.selectedSession = sessionID;
+  switchCommandContext(commandContextFor());
   updateSelectedSessionPanel();
   renderSnapshot();
 }
@@ -2335,6 +2342,7 @@ function selectSession(sessionID) {
 function selectSessionFromTab(sessionID) {
   if (!sessionID || state.selectedSession === sessionID) return;
   state.selectedSession = sessionID;
+  switchCommandContext(commandContextFor());
   updateSelectedSessionPanel();
   renderSnapshot();
   loadSessionTranscript(sessionID);
@@ -2385,7 +2393,7 @@ async function loadSessionTranscript(sessionID, force = false) {
       const [tasks, results] = await Promise.all([TaskLog(sessionID), Results(sessionID)]);
       lines = buildSessionTranscript(tasks, results);
     }
-    mergeCommandHistoryFromConsoleLines(lines);
+    mergeCommandHistoryFromConsoleLines(`session:${sessionID}`, lines);
     const existing = state.consoles.get(sessionID) || [];
     state.consoles.set(sessionID, existing.length ? [...lines, ...existing] : lines);
     state.restoredConsoles.add(sessionID);
@@ -2424,6 +2432,7 @@ async function connect() {
     state.connected = false;
     state.snapshot = {};
     state.selectedSession = '';
+    switchCommandContext(commandContextFor());
     state.selectedListener = '';
     state.consoles.clear();
     state.restoredConsoles.clear();
@@ -3178,6 +3187,7 @@ function hideSessionLocally(sessionID) {
   tab?.remove();
   if (state.selectedSession === sessionID) {
     state.selectedSession = '';
+    switchCommandContext(commandContextFor());
     $('session-bar').textContent = 'no session selected';
   }
   if (state.activeBottomTab === `session:${sessionID}`) {
@@ -3308,30 +3318,48 @@ function saveWASMModules() {
   saveScriptModules();
 }
 
-function loadCommandHistory() {
+function commandContextFor(tabID = state.activeBottomTab, sessionID = state.selectedSession) {
+  if (tabID === 'proxy-terminal') return 'proxy-terminal';
+  return sessionID ? `session:${sessionID}` : '';
+}
+
+function commandHistoryKey(context) {
+  return `rangoon.commandHistory.${context}`;
+}
+
+function loadCommandHistory(context) {
   try {
-    const history = JSON.parse(localStorage.getItem('rangoon.commandHistory') || '[]');
+    const history = JSON.parse(localStorage.getItem(commandHistoryKey(context)) || '[]');
     return Array.isArray(history) ? history.filter((line) => typeof line === 'string' && line.trim()).slice(-200) : [];
   } catch {
     return [];
   }
 }
 
-function saveCommandHistory() {
-  localStorage.setItem('rangoon.commandHistory', JSON.stringify(state.commandHistory.slice(-200)));
+function commandHistoryFor(context) {
+  if (!context) return [];
+  if (!state.commandHistories.has(context)) {
+    state.commandHistories.set(context, loadCommandHistory(context));
+  }
+  return state.commandHistories.get(context);
 }
 
-function rememberCommand(line) {
+function saveCommandHistory(context) {
+  localStorage.setItem(commandHistoryKey(context), JSON.stringify(commandHistoryFor(context).slice(-200)));
+}
+
+function rememberCommand(context, line) {
   const clean = String(line || '').trim();
-  if (!clean) return;
-  if (state.commandHistory[state.commandHistory.length - 1] !== clean) {
-    state.commandHistory.push(clean);
-    if (state.commandHistory.length > 200) {
-      state.commandHistory = state.commandHistory.slice(-200);
+  if (!context || !clean) return;
+  const history = commandHistoryFor(context);
+  if (history[history.length - 1] !== clean) {
+    history.push(clean);
+    if (history.length > 200) {
+      history.splice(0, history.length - 200);
     }
-    saveCommandHistory();
+    saveCommandHistory(context);
   }
-  resetCommandHistoryCursor();
+  if (state.commandContext === context) resetCommandHistoryCursor();
 }
 
 function extractCommandFromTerminalLine(line) {
@@ -3340,28 +3368,41 @@ function extractCommandFromTerminalLine(line) {
   return clean.replace(/^(beacon|proxy)>\s*/i, '').trim();
 }
 
-function mergeCommandHistoryFromConsoleLines(lines) {
+function mergeCommandHistoryFromConsoleLines(context, lines) {
+  const history = commandHistoryFor(context);
   let changed = false;
   for (const entry of Array.isArray(lines) ? lines : []) {
     const item = typeof entry === 'string' ? { line: entry } : entry;
     if ((item.type || '') !== 'command') continue;
     const clean = extractCommandFromTerminalLine(item.line);
     if (!clean) continue;
-    if (!state.commandHistory.includes(clean)) {
-      state.commandHistory.push(clean);
+    if (!history.includes(clean)) {
+      history.push(clean);
       changed = true;
     }
   }
-  if (state.commandHistory.length > 200) {
-    state.commandHistory = state.commandHistory.slice(-200);
+  if (history.length > 200) {
+    history.splice(0, history.length - 200);
     changed = true;
   }
-  if (changed) saveCommandHistory();
+  if (changed) saveCommandHistory(context);
 }
 
 function resetCommandHistoryCursor() {
   state.commandHistoryIndex = -1;
   state.commandDraft = '';
+}
+
+function switchCommandContext(context) {
+  if (state.commandContext === context) return;
+  const input = $('command-input');
+  if (state.commandContext) {
+    state.commandDrafts.set(state.commandContext,
+      state.commandHistoryIndex === -1 ? input.value : state.commandDraft);
+  }
+  state.commandContext = context;
+  resetCommandHistoryCursor();
+  input.value = state.commandDrafts.get(context) || '';
 }
 
 function commandHistoryDirection(event) {
@@ -3376,7 +3417,8 @@ function commandHistoryDirection(event) {
 
 function navigateCommandHistory(direction) {
   const input = $('command-input');
-  if (!state.commandHistory.length) return;
+  const history = commandHistoryFor(state.commandContext);
+  if (!history.length) return;
 
   if (state.commandHistoryIndex === -1) {
     state.commandDraft = input.value;
@@ -3384,19 +3426,19 @@ function navigateCommandHistory(direction) {
 
   if (direction < 0) {
     if (state.commandHistoryIndex === -1) {
-      state.commandHistoryIndex = state.commandHistory.length - 1;
+      state.commandHistoryIndex = history.length - 1;
     } else if (state.commandHistoryIndex > 0) {
       state.commandHistoryIndex -= 1;
     }
   } else if (state.commandHistoryIndex !== -1) {
-    if (state.commandHistoryIndex < state.commandHistory.length - 1) {
+    if (state.commandHistoryIndex < history.length - 1) {
       state.commandHistoryIndex += 1;
     } else {
       state.commandHistoryIndex = -1;
     }
   }
 
-  input.value = state.commandHistoryIndex === -1 ? state.commandDraft : state.commandHistory[state.commandHistoryIndex];
+  input.value = state.commandHistoryIndex === -1 ? state.commandDraft : history[state.commandHistoryIndex];
   const pos = input.value.length;
   input.setSelectionRange(pos, pos);
 }
@@ -4121,6 +4163,7 @@ document.querySelectorAll('[data-session-action]').forEach((button) => {
         break;
       case 'note':
         state.selectedSession = actionSessionID;
+        switchCommandContext(commandContextFor());
         openSelectedSessionModal();
         break;
       case 'exit':
@@ -4575,8 +4618,9 @@ $('command-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const line = $('command-input').value.trim();
   if (!line) return;
-  rememberCommand(line);
+  rememberCommand(state.commandContext, line);
   $('command-input').value = '';
+  state.commandDrafts.set(state.commandContext, '');
   if (state.activeBottomTab === 'proxy-terminal') {
     await runProxyTerminalCommand(line);
     return;
@@ -4597,6 +4641,7 @@ EventsOn('rangoon:result', async (ev) => {
       operator
     };
     if (!entry.line) return;
+    if (entry.type === 'command') rememberCommand(`session:${sessionID}`, extractCommandFromTerminalLine(entry.line));
     if (!state.consoles.has(sessionID)) state.consoles.set(sessionID, []);
     state.consoles.get(sessionID).push(entry);
     ensureSessionTab(sessionID);
