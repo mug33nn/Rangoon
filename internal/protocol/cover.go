@@ -9,25 +9,25 @@ import (
 	"time"
 )
 
-// Cover-wrapping hides the Envelope wire format inside plausible CDN
-// cache-management JSON and pads every message to a size bucket, so the
-// carrier no longer exposes the raw {"sid","type","nonce","ct"} shape or
-// length-correlated tasking patterns. Applied on all transports; legacy
-// raw envelopes remain accepted for compatibility.
 
-// coverEnvelope masquerades as cache-control metadata from a CDN/api edge.
+
+
+
+
+
+
 type coverEnvelope struct {
-	LastModified string `json:"last_modified"` // RFC1123 timestamp
-	ETag         string `json:"etag"`          // base64(Envelope JSON)
-	CacheStatus  string `json:"cache_status"`  // HIT / MISS / EXPIRED
-	TTL          int    `json:"ttl"`           // plausible cache ttl
-	Vary         string `json:"vary"`          // short hex token
-	Padding      string `json:"padding"`       // hex noise to reach bucket size
+	LastModified string `json:"last_modified"`
+	ETag         string `json:"etag"`
+	CacheStatus  string `json:"cache_status"`
+	TTL          int    `json:"ttl"`
+	Vary         string `json:"vary"`
+	Padding      string `json:"padding"`
 }
 
-// coverBuckets are the padded target sizes (bytes). The bucket containing
-// the payload and (randomly) the next one up are both used, so identical
-// payloads do not always produce identical sizes.
+
+
+
 var coverBuckets = []int{512, 1024, 2048, 4096, 8192, 16384, 32768, 65536}
 
 func randIntn(n int) int {
@@ -48,7 +48,7 @@ func randHex(n int) string {
 	return string(b)
 }
 
-// WrapEnvelope renders env as padded cover JSON.
+
 func WrapEnvelope(env *Envelope) ([]byte, error) {
 	raw, err := json.Marshal(env)
 	if err != nil {
@@ -65,7 +65,7 @@ func WrapEnvelope(env *Envelope) ([]byte, error) {
 		Padding:      "",
 	}
 
-	// measure without padding, then pad to a chosen bucket
+
 	base, err := json.Marshal(cover)
 	if err != nil {
 		return nil, err
@@ -80,8 +80,8 @@ func WrapEnvelope(env *Envelope) ([]byte, error) {
 	return json.Marshal(cover)
 }
 
-// bucketFor picks the containing bucket, or the next one up when
-// allowNext is set (randomized two-size behavior per payload class).
+
+
 func bucketFor(size int, allowNext bool) int {
 	chosen := coverBuckets[len(coverBuckets)-1]
 	for i, b := range coverBuckets {
@@ -96,8 +96,8 @@ func bucketFor(size int, allowNext bool) int {
 	return chosen
 }
 
-// UnwrapEnvelope decodes either format. wasCover reports whether the
-// input was cover-wrapped (callers respond in kind).
+
+
 func UnwrapEnvelope(data []byte) (env *Envelope, wasCover bool, err error) {
 	var marker struct {
 		ETag string `json:"etag"`

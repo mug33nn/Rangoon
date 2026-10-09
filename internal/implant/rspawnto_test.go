@@ -8,8 +8,8 @@ import (
 	"rangoon/internal/protocol"
 )
 
-// Safe paths only: rspawnto set/show and error handling. Nothing spawns
-// or injects (rspawn itself is exercised only in the course lab).
+
+
 func TestRSpawnToSetShow(t *testing.T) {
 	const candidate = "/bin/sleep"
 	if _, err := os.Stat(candidate); err != nil {
@@ -53,7 +53,7 @@ func TestRSpawnToRejectsMissingPath(t *testing.T) {
 		t.Fatalf("error %q does not name the path", res.Error)
 	}
 
-	// a failed set must not change the stored value
+
 	res = Execute(protocol.Task{ID: "t2", Cmd: "rspawnto"}, a)
 	if res.Data != "rspawnto: not set" {
 		t.Fatalf("failed set changed state: %q", res.Data)

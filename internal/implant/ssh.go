@@ -9,9 +9,9 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// sshExec runs a single command on a remote host over SSH using a private
-// key discovered on this machine (e.g. by the creds task) - the creds ->
-// lateral movement chain.
+
+
+
 func sshExec(hostPort, user, keyPath, command string) (string, error) {
 	if !strings.Contains(hostPort, ":") {
 		hostPort = hostPort + ":22"
@@ -30,7 +30,7 @@ func sshExec(hostPort, user, keyPath, command string) (string, error) {
 	cfg := &ssh.ClientConfig{
 		User:            user,
 		Auth:            []ssh.AuthMethod{ssh.PublicKeys(signer)},
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(), // lab: no known_hosts pinning
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
 		Timeout:         10 * time.Second,
 	}
 
@@ -56,7 +56,7 @@ func sshExec(hostPort, user, keyPath, command string) (string, error) {
 	return fmt.Sprintf("%s@%s$\n%s", user, hostPort, string(out)), nil
 }
 
-// readFileLimited reads at most max bytes from path.
+
 func readFileLimited(path string, max int64) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {

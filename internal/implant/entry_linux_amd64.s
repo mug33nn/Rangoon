@@ -1,4 +1,4 @@
-//go:build linux && amd64
+
 
 TEXT unixCallEntry(SB), $0-32
 	MOVQ entry+0(FP), AX

@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// rspawnState tracks the spawned sacrificial process.
+
 type rspawnState struct {
 	cmdline []string
 	pid     int
@@ -17,9 +17,9 @@ type rspawnState struct {
 	exited  bool
 }
 
-// rspawnto: show or set the spawn target (CS/Poseidon pattern).
-//   rspawnto                 → show current setting
-//   rspawnto /bin/sleep 9000 → set spawn target
+
+
+
 func rspawnToCommand(a *agent, args []string) (string, error) {
 	if a == nil {
 		return "", fmt.Errorf("rspawnto: agent state unavailable")
@@ -42,10 +42,10 @@ func rspawnToCommand(a *agent, args []string) (string, error) {
 	a.mu.Lock()
 	a.rspawnTo = cmdline
 	a.mu.Unlock()
-	return "", nil // quiet on success; errors only
+	return "", nil
 }
 
-// rspawn: spawn the configured target and inject the agent into it.
+
 func rspawnCommand(a *agent, args []string) (string, error) {
 	if a == nil {
 		return "", fmt.Errorf("rspawn: agent state unavailable")
@@ -68,7 +68,7 @@ func rspawnCommand(a *agent, args []string) (string, error) {
 		return "", fmt.Errorf("rspawn: %s is SIP-protected; copy to /tmp and re-sign", cmdline[0])
 	}
 
-	// inject (platform-specific; the injection code spawns the process)
+
 	return rspawnInjectReal(a)
 }
 

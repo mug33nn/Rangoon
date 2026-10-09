@@ -15,26 +15,26 @@ import (
 )
 
 const (
-	streamChunk       = 32 * 1024 // max bytes per StreamMsg
-	streamMaxQ        = 512       // max queued server->agent stream messages
+	streamChunk       = 32 * 1024
+	streamMaxQ        = 512
 	socksDeadline     = 30 * time.Second
 	streamDialTimeout = 10 * time.Second
 )
 
-// streamState is one tunneled TCP connection, server side. Downstream
-// (operator -> agent) bytes are queued on the session; upstream
-// (agent -> operator) bytes arrive via HandleMsg and are pushed to the
-// operator connection through up.
+
+
+
+
 type streamState struct {
 	id   string
 	conn net.Conn
 
-	ready   chan struct{} // closed once the agent's dial result is known
+	ready   chan struct{}
 	dialErr string
 
 	up          chan []byte
 	upOnce      sync.Once
-	drained     chan struct{} // closed by the writer after st.up is empty
+	drained     chan struct{}
 	drainedOnce sync.Once
 }
 
@@ -46,7 +46,7 @@ func (st *streamState) markDrained() {
 	st.drainedOnce.Do(func() { close(st.drained) })
 }
 
-// --- session stream table -------------------------------------------------
+
 
 func (sess *Session) addStream(id string, st *streamState) {
 	sess.mu.Lock()
@@ -63,8 +63,8 @@ func (sess *Session) getStream(id string) *streamState {
 	return sess.streams[id]
 }
 
-// queueDown appends a server->agent stream message, dropping and closing
-// the stream if the operator outpaces the agent unreasonably.
+
+
 func (sess *Session) queueDown(m protocol.StreamMsg) bool {
 	sess.mu.Lock()
 	defer sess.mu.Unlock()
@@ -75,7 +75,7 @@ func (sess *Session) queueDown(m protocol.StreamMsg) bool {
 	return true
 }
 
-// drainDown returns and clears queued server->agent stream messages.
+
 func (sess *Session) drainDown() []protocol.StreamMsg {
 	sess.mu.Lock()
 	defer sess.mu.Unlock()
@@ -84,7 +84,7 @@ func (sess *Session) drainDown() []protocol.StreamMsg {
 	return out
 }
 
-// closeStream tears down one stream; notifyAgent sends a close downstream.
+
 func (s *Server) closeStream(sess *Session, id string, notifyAgent bool) {
 	sess.mu.Lock()
 	st := sess.streams[id]
@@ -97,9 +97,9 @@ func (s *Server) closeStream(sess *Session, id string, notifyAgent bool) {
 	sess.mu.Unlock()
 
 	if st != nil {
-		// stop new upstream sends, let the writer flush buffered data to
-		// the operator, THEN close the TCP connection - closing first
-		// loses whatever is still queued in st.up
+
+
+
 		st.closeUp()
 		select {
 		case <-st.drained:
@@ -109,7 +109,7 @@ func (s *Server) closeStream(sess *Session, id string, notifyAgent bool) {
 	}
 }
 
-// --- agent -> operator routing (called from HandleMsg) --------------------
+
 
 func (s *Server) handleAgentStreams(sess *Session, msgs []protocol.StreamMsg) {
 	if os.Getenv("RG_DBG") != "" {
@@ -133,8 +133,8 @@ func (s *Server) handleAgentStreams(sess *Session, msgs []protocol.StreamMsg) {
 			s.closeStream(sess, m.ID, false)
 		case "data":
 			if st == nil {
-				// rdial still in flight (rportfwd) - buffer until the
-				// destination connection is registered
+
+
 				sess.mu.Lock()
 				if len(sess.upPending[m.ID]) < 64 {
 					sess.upPending[m.ID] = append(sess.upPending[m.ID], m)
@@ -148,8 +148,8 @@ func (s *Server) handleAgentStreams(sess *Session, msgs []protocol.StreamMsg) {
 				s.closeStream(sess, m.ID, true)
 			}
 		case "rdial":
-			// rportfwd: agent accepted a connection; server dials the
-			// real destination and relays both directions
+
+
 			go func(m protocol.StreamMsg) {
 				conn, err := net.DialTimeout("tcp", m.Addr, streamDialTimeout)
 				if err != nil {
@@ -165,7 +165,7 @@ func (s *Server) handleAgentStreams(sess *Session, msgs []protocol.StreamMsg) {
 				}
 				sess.addStream(m.ID, st)
 
-				// flush agent data that arrived while the dial was in flight
+
 				sess.mu.Lock()
 				pending := sess.upPending[m.ID]
 				delete(sess.upPending, m.ID)
@@ -176,7 +176,7 @@ func (s *Server) handleAgentStreams(sess *Session, msgs []protocol.StreamMsg) {
 
 				sess.queueDown(protocol.StreamMsg{ID: m.ID, Op: "open"})
 
-				// destination -> agent
+
 				go func() {
 					buf := make([]byte, streamChunk)
 					for {
@@ -196,7 +196,7 @@ func (s *Server) handleAgentStreams(sess *Session, msgs []protocol.StreamMsg) {
 					}
 				}()
 
-				// agent -> destination
+
 				go func() {
 					defer st.markDrained()
 					for chunk := range st.up {
@@ -213,9 +213,9 @@ func (s *Server) handleAgentStreams(sess *Session, msgs []protocol.StreamMsg) {
 	}
 }
 
-// --- SOCKS5 listener -------------------------------------------------------
 
-// StartSocks binds a SOCKS5 listener that tunnels through the session.
+
+
 func (s *Server) StartSocks(sess *Session, port int) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -233,7 +233,7 @@ func (s *Server) StartSocks(sess *Session, port int) (string, error) {
 	return ln.Addr().String(), nil
 }
 
-// StopSocks closes the SOCKS5 listener (active streams keep draining).
+
 func (s *Server) StopSocks() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -247,7 +247,7 @@ func (s *Server) StopSocks() bool {
 	return true
 }
 
-// SocksInfo returns the current server-side SOCKS listener state.
+
 func (s *Server) SocksInfo() (addr, sessionID string, started time.Time, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -309,7 +309,7 @@ func (s *Server) socksHandle(conn net.Conn) {
 		return
 	}
 
-	// operator -> agent: read the SOCKS connection, queue downstream
+
 	go func() {
 		buf := make([]byte, streamChunk)
 		for {
@@ -329,7 +329,7 @@ func (s *Server) socksHandle(conn net.Conn) {
 		}
 	}()
 
-	// wait for the agent's dial result, then reply to the SOCKS client
+
 	go func() {
 		select {
 		case <-st.ready:
@@ -338,14 +338,14 @@ func (s *Server) socksHandle(conn net.Conn) {
 			return
 		}
 		if st.dialErr != "" {
-			conn.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0}) // general failure
+			conn.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
 			s.closeStream(sess, id, true)
 			return
 		}
-		conn.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0}) // success
+		conn.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0})
 	}()
 
-	// agent -> operator
+
 	go func() {
 		defer st.markDrained()
 		for chunk := range st.up {
@@ -357,8 +357,8 @@ func (s *Server) socksHandle(conn net.Conn) {
 	}()
 }
 
-// socksHandshake implements the minimal SOCKS5 server side: no-auth
-// greeting + CONNECT. Returns the target host:port.
+
+
 func socksHandshake(conn net.Conn) (string, error) {
 	conn.SetReadDeadline(time.Now().Add(socksDeadline))
 
@@ -370,7 +370,7 @@ func socksHandshake(conn net.Conn) (string, error) {
 	if _, err := io.ReadFull(conn, methods); err != nil {
 		return "", err
 	}
-	if _, err := conn.Write([]byte{5, 0}); err != nil { // no auth
+	if _, err := conn.Write([]byte{5, 0}); err != nil {
 		return "", err
 	}
 
@@ -378,20 +378,20 @@ func socksHandshake(conn net.Conn) (string, error) {
 	if _, err := io.ReadFull(conn, req); err != nil || req[0] != 5 {
 		return "", errors.New("socks: bad request")
 	}
-	if req[1] != 1 { // only CONNECT
+	if req[1] != 1 {
 		conn.Write([]byte{5, 7, 0, 1, 0, 0, 0, 0, 0, 0})
 		return "", errors.New("socks: only CONNECT supported")
 	}
 
 	var host string
 	switch req[3] {
-	case 1: // IPv4
+	case 1:
 		b := make([]byte, 4)
 		if _, err := io.ReadFull(conn, b); err != nil {
 			return "", err
 		}
 		host = net.IP(b).String()
-	case 3: // domain
+	case 3:
 		l := make([]byte, 1)
 		if _, err := io.ReadFull(conn, l); err != nil {
 			return "", err
@@ -401,7 +401,7 @@ func socksHandshake(conn net.Conn) (string, error) {
 			return "", err
 		}
 		host = string(b)
-	case 4: // IPv6
+	case 4:
 		b := make([]byte, 16)
 		if _, err := io.ReadFull(conn, b); err != nil {
 			return "", err

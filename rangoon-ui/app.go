@@ -22,7 +22,7 @@ import (
 )
 
 const maxUIWASMBytes = 8 << 20
-const maxUIMachOBytes = 32 << 20 // 32 MiB for Mach-O payloads
+const maxUIMachOBytes = 32 << 20
 
 type UIApp struct {
 	ctx          context.Context
@@ -77,7 +77,7 @@ type DownloadRecord = operatorapi.DownloadRecord
 type UploadRecord = operatorapi.UploadRecord
 type ProxyPivot = operatorapi.ProxyPivot
 
-// ScriptManifest supports both WASM and Mach-O payloads
+
 type ScriptManifest struct {
 	Path        string                  `json:"path"`
 	Name        string                  `json:"name"`
@@ -91,7 +91,7 @@ type ScriptManifestCommand struct {
 	Usage       string `json:"usage,omitempty"`
 	Description string `json:"description,omitempty"`
 	WASM        string `json:"wasm,omitempty"`
-	// Object is kept only to migrate older manifests to BOF at load time.
+
 	Object string   `json:"object,omitempty"`
 	BOF    string   `json:"bof,omitempty"`
 	Dylib  string   `json:"dylib,omitempty"`
@@ -99,7 +99,7 @@ type ScriptManifestCommand struct {
 	Args   []string `json:"args,omitempty"`
 }
 
-// Backward compatibility aliases
+
 type WASMManifest = ScriptManifest
 type WASMManifestCommand = ScriptManifestCommand
 

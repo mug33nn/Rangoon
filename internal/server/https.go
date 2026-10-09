@@ -35,7 +35,7 @@ func unmarshalStrict(b []byte, v any) error {
 	return dec.Decode(v)
 }
 
-// LoadOrCreateState returns the PSK, persisting a random one on first run.
+
 func LoadOrCreateState(dir string) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
@@ -57,14 +57,14 @@ func LoadOrCreateState(dir string) (string, error) {
 	return psk, nil
 }
 
-// LoadOrCreateCert generates a self-signed TLS certificate on first run.
+
 func LoadOrCreateCert(dir string) (tls.Certificate, error) {
 	return LoadOrCreateCertWithHosts(dir, nil, false)
 }
 
-// LoadOrCreateCertWithHosts generates a self-signed TLS certificate on first
-// run. If rotate is true, it overwrites the existing cert/key with SANs for the
-// provided hosts.
+
+
+
 func LoadOrCreateCertWithHosts(dir string, hosts []string, rotate bool) (tls.Certificate, error) {
 	certPath := filepath.Join(dir, "server.crt")
 	keyPath := filepath.Join(dir, "server.key")
@@ -139,18 +139,18 @@ func certHosts(hosts []string) ([]string, []net.IP) {
 	return dnsNames, ipAddresses
 }
 
-// Serve runs the HTTPS beacon listener until the process exits.
+
 func (s *Server) Serve(addr, stateDir string, ready chan<- error) error {
 	return s.ServeWithTLSHosts(addr, stateDir, nil, false, ready)
 }
 
-// ServeWithTLSHosts runs the HTTPS beacon listener with configurable TLS SANs.
+
 func (s *Server) ServeWithTLSHosts(addr, stateDir string, tlsHosts []string, rotateTLS bool, ready chan<- error) error {
 	return s.ServeWithTLSHostsContext(context.Background(), addr, stateDir, tlsHosts, rotateTLS, ready)
 }
 
-// ServeWithTLSHostsContext runs the HTTPS beacon listener until the context is
-// canceled or the listener fails.
+
+
 func (s *Server) ServeWithTLSHostsContext(ctx context.Context, addr, stateDir string, tlsHosts []string, rotateTLS bool, ready chan<- error) error {
 	cert, err := LoadOrCreateCertWithHosts(stateDir, tlsHosts, rotateTLS)
 	if err != nil {

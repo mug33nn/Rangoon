@@ -1,17 +1,17 @@
-// Package mythiccrypto implements Mythic's aes256_hmac agent
-// cryptography (Mythic's AESPSK crypto type).
-//
-// Wire format, agent -> Mythic:
-//
-//	base64( UUID[36 ASCII] || IV[16] || CT || HMAC[32] )
-//
-// where CT is AES-256-CBC(PKCS7(message)) with a fresh random IV and
-// HMAC is HMAC-SHA256 over IV||CT with the same AES key. Mythic -> agent
-// responses use base64( IV || CT || HMAC ) without a UUID.
-//
-// The package is deliberately standalone: stdlib only, no dependencies
-// on the rest of Rangoon, so the Mythic integration cannot affect the
-// native server/console/UI code paths.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 package mythiccrypto
 
 import (
@@ -27,13 +27,13 @@ import (
 )
 
 const (
-	// KeySize is the AES-256 key length Mythic uses for aes256_hmac.
+
 	KeySize = 32
-	// IVSize is the AES-CBC IV length (one block).
+
 	IVSize = aes.BlockSize
-	// HMACSize is the SHA-256 digest length appended after the ciphertext.
+
 	HMACSize = sha256.Size
-	// UUIDLen is the length of a dashed Mythic payload/callback UUID.
+
 	UUIDLen = 36
 )
 
@@ -44,8 +44,8 @@ var (
 	ErrBadPad    = errors.New("mythiccrypto: invalid PKCS7 padding")
 )
 
-// ParseKey decodes the base64-encoded AES key exactly as Mythic hands
-// it to payload builders, and checks it is an AES-256 key.
+
+
 func ParseKey(encoded string) ([]byte, error) {
 	encoded = strings.TrimSpace(encoded)
 	if encoded == "" {
@@ -61,9 +61,9 @@ func ParseKey(encoded string) ([]byte, error) {
 	return key, nil
 }
 
-// Encrypt seals msg with a fresh random IV:
-//
-//	base64( IV || AES-256-CBC(PKCS7(msg)) || HMAC-SHA256(IV||CT) )
+
+
+
 func Encrypt(key, msg []byte) (string, error) {
 	iv := make([]byte, IVSize)
 	if _, err := rand.Read(iv); err != nil {
@@ -76,8 +76,8 @@ func Encrypt(key, msg []byte) (string, error) {
 	return base64.StdEncoding.EncodeToString(raw), nil
 }
 
-// Decrypt verifies and decodes a base64 wire blob produced by Mythic
-// (or by Encrypt). The HMAC is checked before any decryption happens.
+
+
 func Decrypt(key []byte, wire string) ([]byte, error) {
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(wire))
 	if err != nil {
@@ -86,13 +86,13 @@ func Decrypt(key []byte, wire string) ([]byte, error) {
 	return open(key, raw)
 }
 
-// SealMessage produces a complete agent -> Mythic request body:
-//
-//	base64( UUID[36] || IV || CT || HMAC )
-//
-// The UUID rides inside the base64 as plaintext ASCII — this matches
-// Mythic's own sample messages and recursiveProcessAgentMessage, which
-// base64-decodes the whole body before reading the leading UUID.
+
+
+
+
+
+
+
 func SealMessage(uuid string, key, msg []byte) (string, error) {
 	uuid = strings.TrimSpace(uuid)
 	if len(uuid) != UUIDLen {
@@ -111,12 +111,12 @@ func SealMessage(uuid string, key, msg []byte) (string, error) {
 	return base64.StdEncoding.EncodeToString(append(body, raw...)), nil
 }
 
-// OpenMessage decodes a Mythic -> agent response:
-// base64( IV || CT || HMAC ), optionally prefixed (before the base64
-// encoding, i.e. inside it) with a 36-char callback UUID. Since '-' is
-// not a base64 character, a UUID prefix in the decoded bytes is
-// unambiguous and stripped when present. Returns the stripped prefix
-// ("" when absent).
+
+
+
+
+
+
 func OpenMessage(key []byte, wire string) (string, []byte, error) {
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(wire))
 	if err != nil {
@@ -143,7 +143,7 @@ func hasUUIDPrefix(s string) bool {
 	return true
 }
 
-// seal is the deterministic core (fixed IV) used by Encrypt and tests.
+
 func seal(key, iv, msg []byte) ([]byte, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {

@@ -30,9 +30,9 @@ type Options struct {
 	ClientCertPEM     string
 	ClientKeyPEM      string
 	MythicPayloadUUID string
-	// MythicCryptoType/MythicEncKey enable aes256_hmac agent crypto in
-	// mythic-http mode. Empty type keeps the plaintext MVP. Unused by
-	// native transports.
+
+
+
 	MythicCryptoType string
 	MythicEncKey     string
 }
@@ -151,10 +151,10 @@ func buildEnvironment(opts Options) ([]string, error) {
 
 	switch opts.GOOS {
 	case "darwin":
-		// macOS BOF/Mach-O/dylib/wasm/rinject support lives behind the
-		// darwin+cgo build tags. A normal Linux-hosted cross-compile would
-		// otherwise succeed as darwin,!cgo and produce a payload where those
-		// commands only return safe stub errors.
+
+
+
+
 		if runtime.GOOS == "darwin" {
 			env = setEnv(env, "CGO_ENABLED", "1")
 		} else if crossEnv, ok := darwinCrossCompilerEnv(env, opts.GOARCH); ok {
@@ -166,8 +166,8 @@ func buildEnvironment(opts Options) ([]string, error) {
 			return nil, fmt.Errorf("macOS payloads require a darwin cgo build for BOF/Mach-O/dylib/wasm/rinject support; this builder is running on %s and no Darwin cross-compiler was found. Install osxcross or set RANGOON_DARWIN_CC/RANGOON_DARWIN_CXX, or set RANGOON_ALLOW_DARWIN_NO_CGO=1 to intentionally build a basic macOS payload without those native module runners", runtime.GOOS)
 		}
 	case "linux":
-		// Linux BOF support is pure Go. Keeping cgo off also makes cross-builds
-		// deterministic from macOS.
+
+
 		env = setEnv(env, "CGO_ENABLED", "0")
 	}
 

@@ -53,7 +53,7 @@ function saveAPIURL(value) {
   try {
     localStorage.setItem(API_URL_STORAGE_KEY, url);
   } catch {
-    // Ignore storage failures; connection should still work.
+
   }
 }
 
@@ -72,7 +72,7 @@ function saveUITheme(value) {
   try {
     localStorage.setItem(THEME_STORAGE_KEY, theme);
   } catch {
-    // Ignore storage failures; theme still applies for this run.
+
   }
 }
 

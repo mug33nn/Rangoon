@@ -322,7 +322,7 @@ class RangoonMacCommand(RangoonBasicCommand):
     )
 
 
-# ---- cross-platform -----------------------------------------------------
+
 
 class EnvCommand(RangoonBasicCommand):
     cmd = "env"
@@ -457,7 +457,7 @@ class SshexecCommand(RangoonBasicCommand):
     argument_class = SshexecArgs
 
 
-# ---- macOS only ---------------------------------------------------------
+
 
 class TccCommand(RangoonMacCommand):
     cmd = "tcc"
@@ -557,10 +557,10 @@ class AskpassCommand(RangoonMacCommand):
     argument_class = ScriptArgs
 
 
-# ---- file API commands --------------------------------------------------
-# These commands transfer files through Mythic's file API: the operator
-# attaches a file (File parameter) and the agent fetches it chunk by
-# chunk, or the agent pushes files back as chunked downloads.
+
+
+
+
 
 
 class FileAndPathArgs(TaskArguments):

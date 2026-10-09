@@ -8,10 +8,10 @@ import (
 	"testing"
 )
 
-// Cross-implementation vector: AES-256-CBC ciphertext produced by
-// OpenSSL 3.6 (enc -aes-256-cbc -nosalt) and HMAC-SHA256 by Python
-// hashlib — neither shares code with Go's crypto, so agreement proves
-// the format, not just self-consistency.
+
+
+
+
 const (
 	vecKeyHex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 	vecIVHex  = "0f0e0d0c0b0a09080706050403020100"
@@ -29,8 +29,8 @@ func vecKey(t *testing.T) []byte {
 	return key
 }
 
-// TestSealMatchesOpenSSL proves our CBC+PKCS7+HMAC layout byte-for-byte
-// against the externally generated vector.
+
+
 func TestSealMatchesOpenSSL(t *testing.T) {
 	key := vecKey(t)
 	iv, _ := hex.DecodeString(vecIVHex)
@@ -55,7 +55,7 @@ func TestSealMatchesOpenSSL(t *testing.T) {
 	}
 }
 
-// TestDecryptExternalVector decrypts a blob assembled entirely outside Go.
+
 func TestDecryptExternalVector(t *testing.T) {
 	key := vecKey(t)
 	iv, _ := hex.DecodeString(vecIVHex)
@@ -148,9 +148,9 @@ func TestUnpadPKCS7(t *testing.T) {
 		t.Fatalf("non-block-aligned accepted: %v", err)
 	}
 	if _, err := unpadPKCS7(bytes.Repeat([]byte{16}, 16)); err != nil {
-		t.Fatalf("full-block pad rejected: %v", err) // 16x0x10 = empty msg
+		t.Fatalf("full-block pad rejected: %v", err)
 	}
-	bad := append([]byte("AAAAAAAAAAAAAA\x02"), 0x03) // pad byte 3, but only 2 padding bytes present
+	bad := append([]byte("AAAAAAAAAAAAAA\x02"), 0x03)
 	if _, err := unpadPKCS7(bad); err != ErrBadPad {
 		t.Fatalf("inconsistent padding accepted")
 	}
@@ -164,7 +164,7 @@ func TestMessageEnvelope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// the whole request is one base64 blob; the UUID is inside it
+
 	if decoded, err := base64.StdEncoding.DecodeString(body); err != nil {
 		t.Fatalf("SealMessage body is not valid base64: %v", err)
 	} else if string(decoded[:UUIDLen]) != uuid {
@@ -179,7 +179,7 @@ func TestMessageEnvelope(t *testing.T) {
 		t.Fatalf("round trip mismatch: prefix=%q msg=%q", prefix, msg)
 	}
 
-	// Response without a UUID prefix must also open.
+
 	blob, _ := Encrypt(key, []byte(`{"action":"get_tasking","tasks":[]}`))
 	prefix, msg, err = OpenMessage(key, blob)
 	if err != nil {

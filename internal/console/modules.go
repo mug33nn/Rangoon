@@ -5,25 +5,25 @@ import (
 	"strings"
 )
 
-// moduleInfo describes one platform-specific implant module. Universal
-// commands that work on every platform are NOT modules - they live in the
-// general help text. This registry drives `modules`, `help <module>`,
-// and `help macos`. Linux currently uses common commands only.
+
+
+
+
 type moduleInfo struct {
 	Name     string
 	Usage    string
 	Desc     string
-	Category string // post-ex pillar
-	OS       string // "darwin" | "linux"
+	Category string
+	OS       string
 }
 
 var builtinModules = []moduleInfo{
-	// macOS - core execution (darwin-native scripting bridge)
+
 	{"jxa", "<script>", "JavaScript for Automation, in-memory (Cocoa bridge)", "core", "darwin"},
 	{"osa", "<script>", "AppleScript, in-memory", "core", "darwin"},
 	{"askpass", "[text]", "native password dialog (diskless)", "core", "darwin"},
 
-	// macOS - pillar: host enumeration
+
 	{"tcc", "", "TCC permission enumeration (user + system DB)", "enumeration", "darwin"},
 	{"spotlight", "<query>", "whole-disk content search via mdfind", "enumeration", "darwin"},
 	{"ps_net", "", "socket-to-process mapping (lsof)", "enumeration", "darwin"},
@@ -31,24 +31,24 @@ var builtinModules = []moduleInfo{
 	{"browser_history", "[base-dir]", "browser history (chrome/edge/brave/safari)", "enumeration", "darwin"},
 	{"wifi", "[passwords]", "network services + SSIDs; opt-in password recovery", "enumeration", "darwin"},
 
-	// macOS - pillar: privilege escalation
+
 	{"privesc", "", "escalation checklist: SUID, launch items, PATH, sudo, SIP", "privesc", "darwin"},
 
-	// macOS - pillar: credential dumping
+
 	{"keychain", "", "keychain + item inventory (metadata)", "credentials", "darwin"},
 	{"keychain_find", "<service>", "read one keychain item (may prompt)", "credentials", "darwin"},
 	{"clipboard", "", "current pasteboard contents", "credentials", "darwin"},
 	{"clipboard_watch", "[secs]", "watch pasteboard for changes (max 300)", "credentials", "darwin"},
 
-	// macOS - pillar: lateral movement
+
 	{"hostsweep", "<base-prefix|cidr>", "subnet host discovery (ping + arp)", "lateral", "darwin"},
 
-	// macOS - pillar: persistence
+
 	{"persist_shellrc", "<cmd>", "append stager to shell profiles", "persistence", "darwin"},
 	{"persist_list", "", "inventory all persistence locations", "persistence", "darwin"},
 }
 
-// moduleHelp renders per-module help for `help <module>`.
+
 func moduleHelp(name string) (string, bool) {
 	var matches []moduleInfo
 	for _, m := range builtinModules {
@@ -75,10 +75,10 @@ func moduleHelp(name string) (string, bool) {
 	return b.String(), true
 }
 
-// renderModules lists platform modules. With a session OS filter only
-// that platform's modules show (grouped by pillar); without a filter all
-// platform modules show with their OS tag. Universal commands are not
-// modules; renderModuleInventory includes those separately for operator help.
+
+
+
+
 func renderModules(osFilter string) string {
 	var b strings.Builder
 	if osFilter != "" {

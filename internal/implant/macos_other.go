@@ -4,8 +4,8 @@ package implant
 
 import "fmt"
 
-// Stubs for macOS-only post-exploitation modules; the dispatcher reports
-// a clean error instead of breaking cross-compilation.
+
+
 
 func runJXA(string) (string, error)         { return "", fmt.Errorf("jxa: darwin only") }
 func runOSA(string) (string, error)         { return "", fmt.Errorf("osa: darwin only") }

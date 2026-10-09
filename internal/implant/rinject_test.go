@@ -12,8 +12,8 @@ import (
 	"rangoon/internal/protocol"
 )
 
-// Error-path coverage only: none of these cases reach the injector,
-// so no process on the test machine is touched.
+
+
 func TestRInjectUsageValidation(t *testing.T) {
 	a := &agent{}
 
@@ -109,7 +109,7 @@ func makeMachOHeader(cpu uint32) []byte {
 func makeELFHeader(machine uint16) []byte {
 	hdr := make([]byte, 64)
 	copy(hdr[:4], []byte("\x7fELF"))
-	hdr[4] = 2 // ELFCLASS64
+	hdr[4] = 2
 	binary.LittleEndian.PutUint16(hdr[18:20], machine)
 	return hdr
 }

@@ -143,7 +143,7 @@ func (l *Listener) handleWS(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// marshalEnvelope renders the reply, cover-wrapped when the peer used it.
+
 func marshalEnvelope(env *protocol.Envelope, wasCover bool) []byte {
 	if wasCover {
 		if b, err := protocol.WrapEnvelope(env); err == nil {

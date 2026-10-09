@@ -10,19 +10,19 @@ import (
 	"fmt"
 )
 
-// runWASMModule: wasm.go is darwin+cgo only in v1; linux support is
-// future work (pure-Go wazero would make it cross-platform).
+
+
 func runWASMModule(_ string, _ []string) (string, error) {
 	return "", fmt.Errorf("wasm: darwin only in v1")
 }
 
-// executeMachOObject: darwin objects; linux uses executeELFObject.
+
 func executeMachOObject(_ []byte, _ []byte) (string, error) {
 	return "", fmt.Errorf("object: use ELF objects on linux (gcc -c)")
 }
 
-// runPayload auto-detects: ELF objects/executables route to the ELF
-// loader; wasm reports darwin-only in v1.
+
+
 func runPayload(payloadB64 string, payloadType string) (string, error) {
 	data, err := base64.StdEncoding.DecodeString(payloadB64)
 	if err != nil {

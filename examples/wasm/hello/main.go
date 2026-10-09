@@ -7,8 +7,8 @@ import (
 
 func main() {
 	fmt.Println("hello from Rangoon WASM module")
-	fmt.Println("hostname:", envOrDash("HOSTNAME"))                // Changed from RANGOON_HOSTNAME
-	fmt.Println("os/arch:", envOrDash("OS")+"/"+envOrDash("ARCH")) // Changed from RANGOON_OS/RANGOON_ARCH
+	fmt.Println("hostname:", envOrDash("HOSTNAME"))
+	fmt.Println("os/arch:", envOrDash("OS")+"/"+envOrDash("ARCH"))
 	if len(os.Args) > 1 {
 		fmt.Println("args:", os.Args[1:])
 	}

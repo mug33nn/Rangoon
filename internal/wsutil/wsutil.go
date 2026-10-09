@@ -37,8 +37,8 @@ func Dial(rawURL string, tlsConfig *tls.Config) (*Conn, error) {
 	return DialWithHeaders(rawURL, tlsConfig, nil)
 }
 
-// DialWithHeaders dials a wss endpoint, adding extra request headers to
-// the upgrade handshake (used for cover-traffic dressing).
+
+
 func DialWithHeaders(rawURL string, tlsConfig *tls.Config, headers map[string]string) (*Conn, error) {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {

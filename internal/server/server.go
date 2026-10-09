@@ -13,61 +13,61 @@ import (
 	"rangoon/internal/protocol"
 )
 
-// TaskInfo tracks a task's lifecycle for the console.
+
 type TaskInfo struct {
 	ID        string
 	Cmd       string
 	Args      []string
-	State     string // queued | sent | running | completed | failed | expired
+	State     string
 	QueuedAt  time.Time
 	SentAt    time.Time
 	DoneAt    time.Time
 	ExpiresAt time.Time
 }
 
-// Session is one connected implant.
+
 type Session struct {
 	mu           sync.Mutex
 	ID           string
-	Priv         *ecdh.PrivateKey // ephemeral X25519 for this session
-	Key          []byte           // derived AES-256 session key
+	Priv         *ecdh.PrivateKey
+	Key          []byte
 	Meta         *protocol.Meta
 	LastSeen     time.Time
 	ListenerName string
 	ListenerType string
-	Tasks        []protocol.Task   // queued, not yet delivered
-	Results      []protocol.Result // full history
-	TaskLog      []*TaskInfo       // every task, in order
-	PendingOp    map[string]string // taskID -> console-side action ("download:<path>")
+	Tasks        []protocol.Task
+	Results      []protocol.Result
+	TaskLog      []*TaskInfo
+	PendingOp    map[string]string
 
-	streams map[string]*streamState // tunneled connections (SOCKS/rportfwd)
-	down    []protocol.StreamMsg    // pending server->agent stream messages
-	// agent data that arrived before an rdial completed (rportfwd),
-	// flushed in order once the destination connection is registered
+	streams map[string]*streamState
+	down    []protocol.StreamMsg
+
+
 	upPending map[string][]protocol.StreamMsg
 }
 
-// Server is the session registry and task router. Everything the console
-// (and, later, a GUI client over RPC) does goes through these methods -
-// this is the API seam.
+
+
+
 type Server struct {
 	mu       sync.Mutex
 	sessions map[string]*Session
 	psk      string
 	taskSeq  uint64
-	autorun  []string // task names enqueued automatically on new sessions
+	autorun  []string
 
 	streamSeq    uint64
 	socksLn      net.Listener
 	socksSessID  string
 	socksStarted time.Time
 
-	// OnTaskSent, if set, is invoked when a queued task is delivered to
-	// the implant on a check-in (the implant executes immediately).
+
+
 	OnTaskSent func(s *Session, ti *TaskInfo)
 
-	// OnResult, if set, is invoked (outside the HTTP handler) for every
-	// result an implant returns.
+
+
 	OnResult func(s *Session, r protocol.Result)
 
 	sessionHandlers  []func(*Session)
@@ -84,8 +84,8 @@ func New(psk string) *Server {
 
 func (s *Server) PSK() string { return s.psk }
 
-// SetResultHandler registers the operator-side callback invoked for each
-// result returned by an implant.
+
+
 func (s *Server) SetResultHandler(handler func(*Session, protocol.Result)) {
 	s.OnResult = handler
 }
@@ -121,7 +121,7 @@ func (s *Server) Sessions() []*Session {
 func (s *Server) Get(idOrIndex string) *Session {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// match by ID prefix, else by 1-based listing index
+
 	for _, sess := range s.sessions {
 		if len(idOrIndex) <= len(sess.ID) && sess.ID[:len(idOrIndex)] == idOrIndex {
 			return sess
@@ -130,7 +130,7 @@ func (s *Server) Get(idOrIndex string) *Session {
 	return nil
 }
 
-// Remove deletes a session from the active in-memory registry.
+
 func (s *Server) Remove(idOrIndex string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -151,7 +151,7 @@ func (s *Server) Remove(idOrIndex string) bool {
 	return false
 }
 
-// SetSessionListener annotates a session with the listener that received it.
+
 func (s *Server) SetSessionListener(sessionID, listenerName, listenerType string) {
 	if sessionID == "" || listenerName == "" {
 		return
@@ -166,7 +166,7 @@ func (s *Server) SetSessionListener(sessionID, listenerName, listenerType string
 	sess.mu.Unlock()
 }
 
-// HandleInit processes a handshake init envelope and returns init_ack.
+
 func (s *Server) HandleInit(env *protocol.Envelope) (*protocol.Envelope, error) {
 	implantPub, err := ecdh.X25519().NewPublicKey(env.Pub)
 	if err != nil {
@@ -218,8 +218,8 @@ func (s *Server) HandleInit(env *protocol.Envelope) (*protocol.Envelope, error) 
 	}, nil
 }
 
-// HandleMsg decrypts a post-handshake envelope, ingests results/hello,
-// and returns the next batch of tasks (encrypted).
+
+
 func (s *Server) HandleMsg(env *protocol.Envelope) (*protocol.Envelope, error) {
 	sess := s.Get(env.SessionID)
 	if sess == nil {
@@ -277,19 +277,19 @@ func (s *Server) HandleMsg(env *protocol.Envelope) (*protocol.Envelope, error) {
 			}
 		}
 	}
-	// drain downstream stream queue inline: sess.mu is already held and
-	// sync.Mutex is not reentrant
+
+
 	reply.Streams = sess.down
 	sess.down = nil
 	sess.mu.Unlock()
 
-	// route agent-originated stream traffic (dial results, data, closes);
-	// async so a slow operator connection never delays the beacon reply
+
+
 	if len(inner.Streams) > 0 {
 		go s.handleAgentStreams(sess, inner.Streams)
 	}
 
-	// fire autorun tasks for newly registered sessions
+
 	if isHello {
 		s.mu.Lock()
 		autorun := append([]string(nil), s.autorun...)
@@ -353,7 +353,7 @@ func (s *Server) HandleMsg(env *protocol.Envelope) (*protocol.Envelope, error) {
 	}, nil
 }
 
-// markTaskDone transitions a task to completed/failed. Caller holds sess.mu.
+
 func markTaskDone(sess *Session, r *protocol.Result) {
 	for _, ti := range sess.TaskLog {
 		if ti.ID == r.TaskID {
@@ -422,13 +422,13 @@ func shortSessionID(id string) string {
 	return id[:8]
 }
 
-// Enqueue appends a task to a session's queue.
+
 func (s *Server) Enqueue(sess *Session, cmd string, args []string) (string, error) {
 	return s.EnqueueWithTTL(sess, cmd, args, 0)
 }
 
-// EnqueueWithTTL appends a task to a session's queue and marks it expired if
-// it is not delivered before ttl elapses. A zero ttl disables expiry.
+
+
 func (s *Server) EnqueueWithTTL(sess *Session, cmd string, args []string, ttl time.Duration) (string, error) {
 	s.mu.Lock()
 	s.taskSeq++
@@ -455,8 +455,8 @@ func (s *Server) EnqueueWithTTL(sess *Session, cmd string, args []string, ttl ti
 	return id, nil
 }
 
-// expireQueuedTasks removes undelivered tasks whose TTL elapsed. Caller holds
-// sess.mu.
+
+
 func expireQueuedTasks(sess *Session, now time.Time) {
 	if len(sess.Tasks) == 0 {
 		return
@@ -487,7 +487,7 @@ func expireQueuedTasks(sess *Session, now time.Time) {
 	sess.Tasks = keep
 }
 
-// TaskLog returns a copy of the session's task history.
+
 func (s *Server) TaskLog(sess *Session) []*TaskInfo {
 	sess.mu.Lock()
 	defer sess.mu.Unlock()
@@ -496,8 +496,8 @@ func (s *Server) TaskLog(sess *Session) []*TaskInfo {
 	return out
 }
 
-// CancelQueuedTask removes an undelivered queued task. Sent/running tasks are
-// already with the agent and require agent-side cooperative cancellation.
+
+
 func (s *Server) CancelQueuedTask(sess *Session, taskID string) bool {
 	taskID = strings.TrimSpace(taskID)
 	if taskID == "" {
@@ -529,9 +529,9 @@ func (s *Server) CancelQueuedTask(sess *Session, taskID string) bool {
 	return true
 }
 
-// Outstanding returns the number of tasks still queued or running for
-// the session - used by the console to suppress the prompt while a
-// task is in flight.
+
+
+
 func (s *Server) Outstanding(sess *Session) int {
 	sess.mu.Lock()
 	defer sess.mu.Unlock()
@@ -544,28 +544,28 @@ func (s *Server) Outstanding(sess *Session) int {
 	return n
 }
 
-// SetAutorun replaces the list of tasks auto-enqueued on new sessions.
+
 func (s *Server) SetAutorun(tasks []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.autorun = tasks
 }
 
-// Autorun returns the current autorun task list.
+
 func (s *Server) Autorun() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]string(nil), s.autorun...)
 }
 
-// SetPendingOp records a console-side follow-up for a task's result.
+
 func (s *Server) SetPendingOp(sess *Session, taskID, op string) {
 	sess.mu.Lock()
 	sess.PendingOp[taskID] = op
 	sess.mu.Unlock()
 }
 
-// PopPendingOp claims a pending follow-up, if any.
+
 func (s *Server) PopPendingOp(sess *Session, taskID string) (string, bool) {
 	sess.mu.Lock()
 	defer sess.mu.Unlock()

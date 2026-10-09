@@ -1,10 +1,10 @@
 //go:build darwin
 
-// test_local.go - local Mach-O loader tests without the C2 stack.
-// Calls the REAL implant loader (internal/implant/mach_o.go):
-//   - object files: full arm64 relocation processing + injected API
-//   - executables: in-memory mapping + chained fixups + LC_MAIN
-//   - dylibs: temp-file dlopen (v1)
+
+
+
+
+
 package main
 
 import (

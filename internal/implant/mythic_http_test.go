@@ -78,7 +78,7 @@ func TestMythicAESPackRoundTrip(t *testing.T) {
 		t.Fatalf("action = %q", out.Action)
 	}
 
-	// response side: Mythic may reply with a bare blob, no UUID prefix
+
 	respJSON, err := json.Marshal(mythicGetTaskingResponse{Action: "get_tasking", Tasks: nil})
 	if err != nil {
 		t.Fatal(err)

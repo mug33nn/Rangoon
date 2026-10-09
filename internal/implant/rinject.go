@@ -11,17 +11,17 @@ import (
 	"strings"
 )
 
-// rinjectMaxShellcodeBytes caps how much shellcode one task may inject.
-const rinjectMaxShellcodeBytes = 1 << 20 // 1 MiB
 
-// rinjectCommand injects raw shellcode into an existing process:
-//
-//	rinject <pid> <file>       shellcode read from the target filesystem
-//	rinject <pid> hex:<bytes>  inline hex literal (no disk file needed)
-//
-// Shellcode is operator-supplied (msfvenom, custom asm — see shellcode/).
-// It must match the target process architecture; the platform injectors
-// report the detected target arch and refuse mismatches.
+const rinjectMaxShellcodeBytes = 1 << 20
+
+
+
+
+
+
+
+
+
 func rinjectCommand(a *agent, args []string) (string, error) {
 	if a == nil {
 		return "", fmt.Errorf("rinject: agent state unavailable")
@@ -61,9 +61,9 @@ func rinjectCommand(a *agent, args []string) (string, error) {
 	return rinjectInject(pid, sc)
 }
 
-// targetArchOfPath inspects the target executable's header and reports
-// its architecture ("arm64"/"amd64"), or "" when it cannot be determined
-// (script interpreters, unusual formats). Mach-O on darwin, ELF on linux.
+
+
+
 func targetArchOfPath(path string) string {
 	hdr := make([]byte, 64)
 	f, err := os.Open(path)
@@ -88,10 +88,10 @@ func machOArchOfHeader(hdr []byte) string {
 		return ""
 	}
 	switch {
-	case hdr[0] == 0xcf && hdr[1] == 0xfa && hdr[2] == 0xed && hdr[3] == 0xfe: // MH_MAGIC_64 LE
+	case hdr[0] == 0xcf && hdr[1] == 0xfa && hdr[2] == 0xed && hdr[3] == 0xfe:
 		cpu := binary.LittleEndian.Uint32(hdr[4:8])
 		return machOCPUString(cpu)
-	case hdr[0] == 0xca && hdr[1] == 0xfe && hdr[2] == 0xba && (hdr[3] == 0xbe || hdr[3] == 0xbf): // fat
+	case hdr[0] == 0xca && hdr[1] == 0xfe && hdr[2] == 0xba && (hdr[3] == 0xbe || hdr[3] == 0xbf):
 		n := int(binary.BigEndian.Uint32(hdr[4:8]))
 		stride := 20
 		if hdr[3] == 0xbf {
@@ -125,13 +125,13 @@ func machOCPUString(cpu uint32) string {
 }
 
 func elfArchOfHeader(hdr []byte) string {
-	if len(hdr) < 20 || string(hdr[:4]) != "\x7fELF" || hdr[4] != 2 { // ELF64
+	if len(hdr) < 20 || string(hdr[:4]) != "\x7fELF" || hdr[4] != 2 {
 		return ""
 	}
 	switch binary.LittleEndian.Uint16(hdr[18:20]) {
-	case 183: // EM_AARCH64
+	case 183:
 		return "arm64"
-	case 62: // EM_X86_64
+	case 62:
 		return "amd64"
 	}
 	return ""

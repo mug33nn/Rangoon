@@ -73,17 +73,17 @@ type mythicResponse struct {
 	Download   *mythicDownloadUpdate `json:"download,omitempty"`
 }
 
-// mythicUploadRequest asks Mythic to send a chunk of an operator-side
-// file to the agent (file_id comes from a File-typed task parameter).
-// Chunks start at 1.
+
+
+
 type mythicUploadRequest struct {
 	FileID    string `json:"file_id"`
 	ChunkNum  int    `json:"chunk_num"`
 	ChunkSize int    `json:"chunk_size,omitempty"`
 }
 
-// mythicUploadChunk is one chunk served back inside the post_response
-// reply. ChunkData is base64 (Go's []byte JSON encoding on the server).
+
+
 type mythicUploadChunk struct {
 	TaskID      string `json:"task_id"`
 	Status      string `json:"status"`
@@ -99,9 +99,9 @@ type mythicPostResponseReply struct {
 	Responses []mythicUploadChunk `json:"responses"`
 }
 
-// mythicDownloadUpdate transfers a file from the agent to Mythic in two
-// stages: register (TotalChunks + name) to obtain a file_id, then one
-// entry per chunk with ChunkData base64.
+
+
+
 type mythicDownloadUpdate struct {
 	TotalChunks  int    `json:"total_chunks,omitempty"`
 	ChunkSize    int    `json:"chunk_size,omitempty"`
@@ -145,7 +145,7 @@ func (a *agent) runMythicHTTP() error {
 				_, _ = a.mythicGetTasking(callbackUUID, pending)
 				return nil
 			}
-			// file-dependent commands run their own sub-exchanges
+
 			if handled, resp := a.mythicHandleFileTask(callbackUUID, task); handled {
 				pending = append(pending, resp)
 				continue
@@ -186,12 +186,12 @@ func mythicTaskError(taskID, msg string) mythicResponse {
 	}
 }
 
-// mythicFileChunkSize matches Mythic's default chunk size for file
-// transfers (512000 bytes).
+
+
 const mythicFileChunkSize = 512000
 
-// mythicFetchFile pulls an operator-provided file from Mythic chunk by
-// chunk. fileID comes from a File-typed task parameter.
+
+
 func (a *agent) mythicFetchFile(callbackUUID, taskID, fileID string) ([]byte, error) {
 	var buf bytes.Buffer
 	for chunkNum := 1; ; chunkNum++ {
@@ -234,8 +234,8 @@ func (a *agent) mythicFetchFile(callbackUUID, taskID, fileID string) ([]byte, er
 	}
 }
 
-// mythicSendFile pushes a file from the agent to Mythic: stage one
-// registers the transfer and returns a file_id, stage two sends chunks.
+
+
 func (a *agent) mythicSendFile(callbackUUID, taskID, fullPath, filename string, data []byte, isScreenshot bool) error {
 	total := (len(data) + mythicFileChunkSize - 1) / mythicFileChunkSize
 	if total == 0 {
@@ -297,8 +297,8 @@ func (a *agent) mythicSendFile(callbackUUID, taskID, fullPath, filename string, 
 	return nil
 }
 
-// mythicHandleFileTask executes the commands that depend on the Mythic
-// file API. It reports handled=false for everything else.
+
+
 func (a *agent) mythicHandleFileTask(callbackUUID string, task mythicTask) (bool, mythicResponse) {
 	params := map[string]any{}
 	if raw := strings.TrimSpace(task.Parameters); raw != "" && strings.HasPrefix(raw, "{") {
@@ -421,9 +421,9 @@ func (a *agent) mythicHandleFileTask(callbackUUID string, task mythicTask) (bool
 	return false, mythicResponse{}
 }
 
-// mythicFileParam extracts the agent_file_id from a File-typed task
-// parameter. Mythic may deliver it as a plain UUID string or wrapped in
-// a {"file_id"/"agent_file_id": ...} object.
+
+
+
 func mythicFileParam(params map[string]any) string {
 	v, ok := params["file"]
 	if !ok || v == nil {
@@ -521,8 +521,8 @@ func (a *agent) mythicPost(outerUUID string, msg any, out any) error {
 	return err
 }
 
-// mythicConfiguredKey parses the build-time crypto settings. A nil key
-// with a nil error means plaintext MVP mode.
+
+
 func mythicConfiguredKey() ([]byte, error) {
 	switch ct := strings.ToLower(strings.TrimSpace(config.MythicCryptoType)); ct {
 	case "", "none":
@@ -534,8 +534,8 @@ func mythicConfiguredKey() ([]byte, error) {
 	}
 }
 
-// mythicPack builds a request body for the configured crypto mode:
-// plaintext MVP (no key) or Mythic aes256_hmac (UUID + sealed blob).
+
+
 func mythicPack(outerUUID string, msg any, key []byte) ([]byte, error) {
 	if key == nil {
 		return mythicPackPlaintext(outerUUID, msg)
@@ -551,7 +551,7 @@ func mythicPack(outerUUID string, msg any, key []byte) ([]byte, error) {
 	return []byte(body), nil
 }
 
-// mythicUnpack is the response side of mythicPack.
+
 func mythicUnpack(body []byte, out any, key []byte) (string, error) {
 	if key == nil {
 		return mythicUnpackPlaintext(body, out)
@@ -622,11 +622,11 @@ func rangoonTaskFromMythic(task mythicTask) (protocol.Task, error) {
 	return protocol.Task{ID: task.ID, Cmd: cmd, Args: args}, nil
 }
 
-// mythicCommandAlias maps Mythic command names to different native
-// Rangoon commands where the semantics differ.
+
+
 var mythicCommandAlias = map[string]string{
-	// Rangoon's read returns base64 for transfers; Mythic cat displays
-	// file contents, so route it through the shell instead.
+
+
 	"cat": "shell",
 }
 

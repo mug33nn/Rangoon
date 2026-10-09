@@ -1,27 +1,27 @@
-/*
- * rangoon_bof.h — Rangoon BOF SDK
- *
- * Supported object formats:
- *   - macOS: Mach-O MH_OBJECT
- *   - Linux: ELF ET_REL
- *
- * Required exported entry:
- *   long go(const unsigned char *args, unsigned long args_len)
- *
- * Required loader-provided output import:
- *   void bof_output(const char *s)
- *
- * Design rule:
- *   Keep the default SDK dependency-light. The helpers below do not require
- *   libc, so they work in static Linux Go agents too. If you want snprintf(),
- *   enable RANGOON_BOF_ENABLE_LIBC_PRINTF knowingly and test per platform.
- *
- * Cobalt Strike-style compatibility:
- *   This header provides familiar Beacon* helper names for developer
- *   ergonomics, but the runtime ABI is Rangoon's: entry is go(args,args_len)
- *   and output is bof_output(const char *). Do not assume this header is a
- *   byte-for-byte replacement for Cobalt Strike's beacon.h.
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 #ifndef RANGOON_BOF_H
 #define RANGOON_BOF_H
 
@@ -298,7 +298,7 @@ static inline uint64_t bof_args_u64(rangoon_bof_args *a) {
     return (p && n >= 8) ? bof_read_u64le(p) : 0;
 }
 
-/* ---- Beacon-style output helpers --------------------------------- */
+
 
 static inline void BeaconOutput(int type, const char *data, int len) {
     char out[1024];
@@ -341,7 +341,7 @@ static inline void BeaconPrintf(int type, const char *fmt, ...) {
 #define BOF_PRINTF(fmt, ...) BeaconPrintf(CALLBACK_OUTPUT, (fmt), ##__VA_ARGS__)
 #endif
 
-/* ---- Beacon-style raw argument parser ----------------------------- */
+
 
 typedef struct {
     const unsigned char *buffer;
@@ -414,4 +414,4 @@ static inline char *BeaconDataString(datap *parser, int *size) {
 }
 #endif
 
-#endif /* RANGOON_BOF_H */
+#endif

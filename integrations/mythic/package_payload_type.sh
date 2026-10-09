@@ -32,11 +32,11 @@ if [[ -n "${RANGOON_OSXCROSS_ROOT:-}" ]]; then
     fi
   done
 
-  # Some osxcross helper/linker binaries are dynamically linked against the
-  # Linux host's libxml2 soname. Ubuntu-built toolchains can require
-  # libxml2.so.16, while Debian-based Mythic containers commonly ship
-  # libxml2.so.2. Bundle the exact host runtime when available so the packaged
-  # payload type can build native macOS payloads inside the container.
+
+
+
+
+
   mkdir -p "$payload_dir/.docker/osxcross/target/lib"
   if command -v ldconfig >/dev/null 2>&1; then
     while read -r dep_path; do

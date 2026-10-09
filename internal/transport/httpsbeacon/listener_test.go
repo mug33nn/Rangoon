@@ -39,12 +39,12 @@ func TestPendingStorePutTake(t *testing.T) {
 		t.Fatalf("take: ok=%v env mismatch", ok)
 	}
 
-	// one-time fetch: second take must miss
+
 	if _, ok := p.take(token); ok {
 		t.Fatal("token reusable after fetch")
 	}
 
-	// empty token never matches
+
 	if _, ok := p.take(""); ok {
 		t.Fatal("empty token matched")
 	}
@@ -61,7 +61,7 @@ func TestPendingStoreExpiry(t *testing.T) {
 	p.items[token] = item
 	p.mu.Unlock()
 
-	// an expired entry is pruned by the next put and never served
+
 	p.put(&protocol.Envelope{Type: "msg", Ct: make([]byte, 10)}, false)
 	if _, ok := p.take(token); ok {
 		t.Fatal("expired token served")

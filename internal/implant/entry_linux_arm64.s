@@ -1,4 +1,4 @@
-//go:build linux && arm64
+
 
 TEXT unixCallEntry(SB), $0-32
 	MOVD entry+0(FP), R9

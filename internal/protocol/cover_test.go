@@ -64,7 +64,7 @@ func TestUnwrapLegacyRaw(t *testing.T) {
 }
 
 func TestCoverBucketRandomization(t *testing.T) {
-	// same payload, repeated: at least two distinct sizes should occur
+
 	sizes := map[int]bool{}
 	for i := 0; i < 24; i++ {
 		w, err := WrapEnvelope(&Envelope{Type: "ping"})

@@ -6,9 +6,9 @@ import (
 	"rangoon/internal/operatorapi"
 )
 
-// OperatorService is the behavior the interactive console needs from the
-// server. Keeping this boundary explicit makes it possible to add another
-// operator client later without moving console concerns back into the server.
+
+
+
 type OperatorService interface {
 	PSK() string
 	ListenerAddr() string

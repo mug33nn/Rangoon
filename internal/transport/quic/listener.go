@@ -110,7 +110,7 @@ func (l *Listener) handleConn(ctx context.Context, conn *quic.Conn) {
 func (l *Listener) handleStream(stream *quic.Stream) {
 	defer stream.Close()
 
-	// newline-delimited frames: one cover-wrapped (or raw) envelope per line
+
 	reader := bufio.NewReader(stream)
 	line, err := reader.ReadBytes('\n')
 	if err != nil && len(line) == 0 {

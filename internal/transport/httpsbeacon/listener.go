@@ -35,13 +35,13 @@ func New(cfg transport.Config) *Listener {
 	}
 }
 
-// idleCtMax is the ciphertext length of an empty Inner{type:"ok"} reply;
-// anything at or below it carries no tasks/streams.
+
+
 const idleCtMax = 64
 
 const pendingTTL = 2 * time.Minute
 
-// isIdleReply reports whether the encrypted reply carries no payload.
+
 func isIdleReply(env *protocol.Envelope) bool {
 	return env.Type == "msg" && len(env.Ct) <= idleCtMax
 }
@@ -52,10 +52,10 @@ type pendingItem struct {
 	expires  time.Time
 }
 
-// pendingStore holds tasking payloads until the agent fetches them via
-// GET - the malleable GET/POST split: POST exchanges carry results and
-// return cache metadata (304 when idle, an ETag token when tasking is
-// pending), GET revalidates and fetches the payload.
+
+
+
+
 type pendingStore struct {
 	mu    sync.Mutex
 	items map[string]pendingItem
@@ -193,17 +193,17 @@ func (l *Listener) handleBeacon(w http.ResponseWriter, r *http.Request) {
 		resp = &protocol.Envelope{Type: "error", Err: "internal"}
 	}
 
-	// GET/POST split applies to cover-speaking agents only; raw/legacy
-	// envelopes keep the direct response for compatibility.
+
+
 	if wasCover {
 		if isIdleReply(resp) {
-			// nothing to say: a tiny, boring cache revalidation
+
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
 		if resp.Ct != nil {
-			// tasking pending: hand back a cache token, payload comes
-			// via GET (looks like a cache-buster fetch)
+
+
 			token := l.pending.put(resp, wasCover)
 			w.Header().Set("ETag", `"`+token+`"`)
 			w.Header().Set("Cache-Control", "no-cache")
@@ -214,7 +214,7 @@ func (l *Listener) handleBeacon(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	if wasCover {
-		// answer in kind, dressed as a CDN cache-control response
+
 		w.Header().Set("Server", "nginx")
 		w.Header().Set("X-Cache", "HIT")
 		wrapped, werr := protocol.WrapEnvelope(resp)
@@ -226,8 +226,8 @@ func (l *Listener) handleBeacon(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(resp)
 }
 
-// handleFetch serves pending tasking payloads for the GET half of the
-// split (agent GETs <path>?v=<token> like a cache-busting asset fetch).
+
+
 func (l *Listener) handleFetch(w http.ResponseWriter, r *http.Request) {
 	if err := transport.ValidateAgentQuery(r.URL.Query()); err != nil {
 		http.Error(w, err.Error(), http.StatusUpgradeRequired)
